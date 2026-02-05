@@ -1,0 +1,465 @@
+import React, { useState } from 'react';
+import {
+  Search, Clock, CheckCircle, XCircle, Loader2, Lock, FileText, Undo2,
+  List, Settings, Download, Calendar
+} from 'lucide-react';
+import { Badge } from '../components';
+import { ESTADOS, TIPO_TELA, TIPO_MERCADO } from '../config/constants';
+
+function getTipoTelaLabel(t) { return TIPO_TELA[t] || TIPO_TELA.default; }
+function getTipoMercadoLabel(m) { return TIPO_MERCADO[m] || TIPO_MERCADO.default; }
+
+function getApprovalButtonLabel(estadoFlujo, user) {
+  if (estadoFlujo === ESTADOS.Z003) {
+    if (user?.liberacionTipo === 'TEJ') return 'Liberar Tejeduría (LIB TEJ)';
+    if (user?.liberacionTipo === 'TINT') return 'Liberar Tintorería (LIB TINT)';
+    return 'Confirmar Recepción';
+  }
+  if (estadoFlujo === ESTADOS.Z000) return 'Aprobar Nivel 1 (Z001)';
+  if (estadoFlujo === ESTADOS.Z001) return 'Aprobar Nivel 2 (Z002)';
+  if (estadoFlujo === ESTADOS.Z002) return 'Aprobar Nivel 3 (Z003)';
+  return 'Aprobar / Avanzar';
+}
+
+function AdminDelegateModal({ estado, approversByEstado, onConfirm, onCancel, loading }) {
+  const list = approversByEstado[estado] || [];
+  const defaultOpt = list[0];
+  const [selected, setSelected] = useState(defaultOpt ? { approverName: defaultOpt.name, liberacionTipo: defaultOpt.liberacionTipo } : null);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={onCancel}>
+      <div className="bg-white rounded-xl shadow-xl p-5 max-w-sm w-full mx-4 border border-slate-200" onClick={(e) => e.stopPropagation()}>
+        <p className="text-sm font-semibold text-slate-700 mb-3">Aprobar en nombre de (ej. vacaciones):</p>
+        <select
+          value={selected?.approverName || ''}
+          onChange={(e) => {
+            const opt = list.find((o) => o.name === e.target.value);
+            if (opt) setSelected({ approverName: opt.name, liberacionTipo: opt.liberacionTipo });
+          }}
+          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg mb-4 focus:ring-2 focus:ring-blue-500"
+        >
+          {list.map((o) => (
+            <option key={o.name} value={o.name}>{o.label}</option>
+          ))}
+        </select>
+        <div className="flex gap-2 justify-end">
+          <button type="button" onClick={onCancel} className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg">Cancelar</button>
+          <button
+            type="button"
+            onClick={() => selected && onConfirm(selected)}
+            disabled={loading}
+            className="px-4 py-2 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg disabled:opacity-50"
+          >
+            Aprobar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function BandejaView({
+  pedidos,
+  selectedPedido,
+  setSelectedPedido,
+  user,
+  canApprove,
+  canRollback,
+  canRestoreRejected,
+  executeAction,
+  executeRollback,
+  executeRestoreToZ001,
+  approversByEstado = {},
+  loading,
+  syncing,
+  refreshing
+}) {
+  const [search, setSearch] = useState('');
+  const [showAdminDelegate, setShowAdminDelegate] = useState(false);
+  const [filterTela, setFilterTela] = useState('');
+  const [filterMercado, setFilterMercado] = useState('');
+  const [filterEstado, setFilterEstado] = useState('');
+  const [tabLista, setTabLista] = useState('miBandeja');
+  const [tabDetalle, setTabDetalle] = useState('posiciones');
+
+  const cod = (p) => p.CodPedido || p.codPedido;
+  const isPendiente = (p) => {
+    const e = p.estadoFlujo || p.EstadoFlujo;
+    return e === ESTADOS.Z000 || e === ESTADOS.Z001 || e === ESTADOS.Z002 || e === ESTADOS.Z003;
+  };
+  const isHistorico = (p) => {
+    const e = p.estadoFlujo || p.EstadoFlujo;
+    return e === ESTADOS.RECHAZADO || e === ESTADOS.LIBERADO || e === ESTADOS.LIBERADO_TEJ || e === ESTADOS.LIBERADO_TINT;
+  };
+
+  let listSource = [];
+  if (tabLista === 'miBandeja') listSource = pedidos.filter((p) => isPendiente(p) && canApprove(p));
+  else if (tabLista === 'pendienteTodos') listSource = pedidos.filter(isPendiente);
+  else if (tabLista === 'aprobadosPorMi') listSource = pedidos.filter(canRollback);
+  else listSource = pedidos.filter(isHistorico);
+
+  if (tabLista === 'pendienteTodos' && filterEstado) {
+    listSource = listSource.filter((p) => (p.estadoFlujo || p.EstadoFlujo) === filterEstado);
+  }
+  if (search.trim()) {
+    const q = search.toLowerCase();
+    listSource = listSource.filter(
+      (p) => (cod(p) || '').toLowerCase().includes(q) || (p.NombreCliente || p.cliente || '').toLowerCase().includes(q)
+    );
+  }
+  if (filterTela) listSource = listSource.filter((p) => (p.TipoTela || p.tipoTela) === filterTela);
+  if (filterMercado) listSource = listSource.filter((p) => (p.TipoMercado || p.tipoMercado) === filterMercado);
+
+  const miBandejaCount = pedidos.filter((p) => isPendiente(p) && canApprove(p)).length;
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 h-[calc(100vh-200px)] min-h-[480px]">
+      {/* Lista izquierda */}
+      <div className="bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden shadow-sm lg:col-span-1">
+        <div className="p-2 bg-slate-50 border-b space-y-2">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-2 text-slate-400" size={14} />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar pedido, cliente..."
+              className="w-full pl-8 py-1.5 text-sm border border-slate-300 rounded focus:border-blue-500 outline-none bg-white"
+            />
+          </div>
+          <div className="flex gap-1 text-xs">
+            <select value={filterTela} onChange={(e) => setFilterTela(e.target.value)} className="flex-1 px-1.5 py-1 border border-slate-300 rounded text-slate-600 bg-white">
+              <option value="">Tela</option>
+              <option value="A">Tela Acabada</option>
+              <option value="H">Hilo</option>
+            </select>
+            <select value={filterMercado} onChange={(e) => setFilterMercado(e.target.value)} className="flex-1 px-1.5 py-1 border border-slate-300 rounded text-slate-600 bg-white">
+              <option value="">Mercado</option>
+              <option value="L">Local</option>
+              <option value="E">Export</option>
+              <option value="F">Futura</option>
+            </select>
+            {tabLista === 'pendienteTodos' && (
+              <select value={filterEstado} onChange={(e) => setFilterEstado(e.target.value)} className="flex-1 px-1.5 py-1 border border-amber-300 rounded text-amber-800 bg-amber-50 font-medium" title="Filtrar por nivel para ver cuellos de botella">
+                <option value="">Estado</option>
+                <option value={ESTADOS.Z000}>Z000</option>
+                <option value={ESTADOS.Z001}>Z001</option>
+                <option value={ESTADOS.Z002}>Z002</option>
+                <option value={ESTADOS.Z003}>Z003</option>
+              </select>
+            )}
+          </div>
+          <div className="grid grid-cols-4 gap-0.5 text-[10px] font-bold">
+            <button type="button" onClick={() => setTabLista('miBandeja')} className={`py-1.5 rounded transition-all ${tabLista === 'miBandeja' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`} title="Pendientes que yo puedo aprobar">
+              Mi Bandeja {miBandejaCount > 0 && <span className="ml-0.5 bg-red-500 text-white px-1 rounded-full">{miBandejaCount}</span>}
+            </button>
+            <button type="button" onClick={() => setTabLista('pendienteTodos')} className={`py-1.5 rounded transition-all ${tabLista === 'pendienteTodos' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`} title="Todos los pendientes, filtrar por estado">
+              Pend. Todos
+            </button>
+            <button type="button" onClick={() => setTabLista('aprobadosPorMi')} className={`py-1.5 rounded transition-all ${tabLista === 'aprobadosPorMi' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`} title="Pedidos que yo aprobé">
+              Aprob. mí
+            </button>
+            <button type="button" onClick={() => setTabLista('historico')} className={`py-1.5 rounded transition-all ${tabLista === 'historico' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`}>
+              Histórico
+            </button>
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto min-h-0">
+          {listSource.map((p) => {
+            const selected = selectedPedido && cod(selectedPedido) === cod(p);
+            return (
+              <div
+                key={cod(p)}
+                onClick={() => setSelectedPedido(p)}
+                className={`list-item py-2.5 px-3 border-b border-slate-100 cursor-pointer transition-colors hover:bg-slate-50 ${selected ? 'bg-blue-50 border-l-4 border-l-blue-600' : ''}`}
+              >
+                <div className="flex justify-between items-start gap-1 mb-0.5">
+                  <span className="font-bold text-xs text-slate-800 truncate">{cod(p)}</span>
+                  <Badge status={p.estadoFlujo || p.EstadoFlujo} />
+                </div>
+                <p className="text-xs text-slate-600 mb-1 truncate">{p.NombreCliente || p.cliente || '—'}</p>
+                <div className="flex justify-between items-center gap-1">
+                  <div className="flex gap-0.5 flex-wrap">
+                    <Badge variant="blue" label={getTipoTelaLabel(p.TipoTela || p.tipoTela).split(' ')[0]} />
+                    <Badge variant="green" label={getTipoMercadoLabel(p.TipoMercado || p.tipoMercado)[0]} />
+                  </div>
+                  <span className="font-bold text-blue-700 text-xs">{(p.totalMetros ?? p.metros ?? 0).toLocaleString()} m</span>
+                </div>
+                <div className="text-[10px] text-slate-400 mt-0.5">{p.Fecha || p.fechaProg || '—'}</div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="bg-slate-100 text-[10px] text-center py-1 border-t flex items-center justify-center gap-2">
+          {(syncing || refreshing) ? (
+            <span className="flex items-center gap-1 text-red-600 font-bold"><span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" /> Sincronizando...</span>
+          ) : (
+            <span className="flex items-center gap-1 text-emerald-600 font-bold"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Actualizado {new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}</span>
+          )}
+        </div>
+      </div>
+
+      {/* Panel detalle derecha */}
+      <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden shadow-sm min-h-0">
+        {selectedPedido ? (
+          <>
+            {/* Header detalle - compacto */}
+            <div className="p-4 border-b border-slate-200 bg-white flex-shrink-0">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
+                    <h1 className="text-xl font-bold text-slate-800">{cod(selectedPedido)}</h1>
+                    <Badge status={selectedPedido.estadoFlujo || selectedPedido.EstadoFlujo} />
+                    <Badge variant="blue" label={getTipoTelaLabel(selectedPedido.TipoTela || selectedPedido.tipoTela)} />
+                    <Badge variant="green" label={getTipoMercadoLabel(selectedPedido.TipoMercado || selectedPedido.tipoMercado)} />
+                  </div>
+                  <p className="text-lg text-blue-700 font-medium mb-1">{selectedPedido.NombreCliente || selectedPedido.cliente}</p>
+                  <p className="text-sm text-slate-500">Código: {selectedPedido.CodCliente || selectedPedido.codCliente || '—'}</p>
+                  <div className="flex items-center gap-2 mt-3 text-sm text-slate-600">
+                    <span className="font-medium">{selectedPedido.NombreVendedor || selectedPedido.nombreVendedor || '—'}</span>
+                  </div>
+                </div>
+                <div className="text-right space-y-3">
+                  <div>
+                    <p className="text-3xl font-bold text-slate-800">{(selectedPedido.totalMetros ?? selectedPedido.metros ?? 0).toLocaleString()} m</p>
+                    <p className="text-xs text-slate-500 uppercase tracking-wide">Volumen Total</p>
+                  </div>
+                  {(selectedPedido.totalValor ?? 0) > 0 && (
+                    <div>
+                      <p className="text-xl font-bold text-green-600">S/ {(selectedPedido.totalValor ?? 0).toLocaleString('es-PE', { minimumFractionDigits: 2 })}</p>
+                      <p className="text-xs text-slate-500 uppercase tracking-wide">Valor Estimado</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {(selectedPedido.ObservacionPedido || selectedPedido.observacionPedido) && (
+                <div className="mt-4 p-3 bg-yellow-50 border-l-4 border-yellow-400 rounded-r text-sm text-amber-800">
+                  <strong>Obs:</strong> {selectedPedido.ObservacionPedido || selectedPedido.observacionPedido}
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-4 mt-3 text-xs text-slate-500">
+                <div>
+                  <span className="block text-slate-400 uppercase">Fecha Creación</span>
+                  <span className="font-medium text-slate-700">{selectedPedido.Fecha || selectedPedido.fechaProg || '—'}</span>
+                </div>
+                <div>
+                  <span className="block text-slate-400 uppercase">Hora</span>
+                  <span className="font-medium text-slate-700">{selectedPedido.Hora || selectedPedido.hora || '—'}</span>
+                </div>
+                <div>
+                  <span className="block text-slate-400 uppercase">Items</span>
+                  <span className="font-medium text-slate-700">{(selectedPedido.items || []).length}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Tabs Posiciones | Detalles Técnicos | Historial */}
+            <div className="flex border-b border-slate-200 bg-white px-3 flex-shrink-0">
+              <button
+                type="button"
+                onClick={() => setTabDetalle('posiciones')}
+                className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors flex items-center gap-1 ${tabDetalle === 'posiciones' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}
+              >
+                <List size={14} /> Posiciones
+              </button>
+              <button
+                type="button"
+                onClick={() => setTabDetalle('tecnico')}
+                className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors flex items-center gap-1 ${tabDetalle === 'tecnico' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}
+              >
+                <Settings size={14} /> Detalles Técnicos
+              </button>
+              <button
+                type="button"
+                onClick={() => setTabDetalle('historial')}
+                className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors flex items-center gap-1 ${tabDetalle === 'historial' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}
+              >
+                <Clock size={14} /> Historial
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 min-h-[280px] flex flex-col">
+              {tabDetalle === 'posiciones' && (
+                <div className="bg-white rounded border border-slate-200 overflow-hidden shadow-sm flex-1 min-h-[260px] flex flex-col">
+                  <div className="overflow-auto flex-1 min-h-0">
+                    <table className="w-full text-sm min-w-[700px]">
+                      <thead className="bg-slate-50 text-slate-600 font-medium text-xs uppercase sticky top-0 z-[1]">
+                        <tr>
+                          <th className="py-2 px-2 text-left">Item</th>
+                          <th className="py-2 px-2 text-left">Artículo</th>
+                          <th className="py-2 px-2 text-left">Color</th>
+                          <th className="py-2 px-2 text-center">C/B</th>
+                          <th className="py-2 px-2 text-center">Acabado</th>
+                          <th className="py-2 px-2 text-center">Ancho</th>
+                          <th className="py-2 px-2 text-right">Metros</th>
+                          <th className="py-2 px-2 text-right">Precio</th>
+                          <th className="py-2 px-2 text-right">Valor</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {(selectedPedido.items || []).map((item, idx) => (
+                          <tr key={item.id_unico || idx} className="hover:bg-blue-50/50">
+                            <td className="py-2 px-2 font-mono text-slate-500 text-xs">#{item.Item}</td>
+                            <td className="py-2 px-2">
+                              <div className="font-medium text-slate-800">{item.CodArticulo}</div>
+                              <div className="text-xs text-slate-500">{item.DesArticulo}</div>
+                            </td>
+                            <td className="py-2 px-2">
+                              <div className="font-medium text-blue-700 text-sm">{item.NombreColor}</div>
+                              <div className="text-xs text-slate-500 font-mono">{item.CodColorLargo}</div>
+                            </td>
+                            <td className="py-2 px-2 text-center"><span className="px-1.5 py-0.5 bg-slate-100 rounded text-xs font-mono">{item.Combinacion}</span></td>
+                            <td className="py-2 px-2 text-center text-slate-600 text-xs font-mono">{item.CodAcabado}</td>
+                            <td className="py-2 px-2 text-center text-slate-600">{item.Ancho}</td>
+                            <td className="py-2 px-2 text-right font-bold text-slate-800">{Number(item.Metros || 0).toLocaleString()}</td>
+                            <td className="py-2 px-2 text-right text-slate-600">
+                              {item.Precio > 0 ? Number(item.Precio).toFixed(2) : '-'}
+                              {(!item.Precio || item.Precio === 0) && <span className="text-amber-500 ml-1" title="Precio no definido">⚠</span>}
+                            </td>
+                            <td className="py-2 px-2 text-right font-bold text-green-600">{item.Valor > 0 ? Number(item.Valor).toLocaleString('es-PE', { minimumFractionDigits: 2 }) : '-'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="bg-slate-50 font-bold sticky bottom-0">
+                        <tr>
+                          <td colSpan={6} className="py-2 px-2 text-right uppercase text-xs text-slate-600">TOTAL:</td>
+                          <td className="py-2 px-2 text-right text-blue-700">{(selectedPedido.totalMetros ?? 0).toLocaleString()} m</td>
+                          <td className="py-2 px-2"></td>
+                          <td className="py-2 px-2 text-right text-green-600">
+                            {(selectedPedido.totalValor ?? 0) > 0 ? 'S/ ' + (selectedPedido.totalValor ?? 0).toLocaleString('es-PE', { minimumFractionDigits: 2 }) : '-'}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {tabDetalle === 'tecnico' && (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {(selectedPedido.items || []).map((item, idx) => (
+                    <div key={item.id_unico || idx} className="bg-white p-4 rounded border border-slate-200 shadow-sm">
+                      <h4 className="font-bold text-slate-800 mb-3">Item #{item.Item} – {item.CodArticulo}</h4>
+                      <div className="space-y-2 text-sm">
+                        <div className="flex justify-between"><span className="text-slate-500">Color:</span><span className="font-medium text-blue-700">{item.NombreColor} ({item.CodColorLargo})</span></div>
+                        <div className="flex justify-between"><span className="text-slate-500">Metros:</span><span className="font-bold text-blue-600">{Number(item.Metros || 0).toLocaleString()} m</span></div>
+                        <div className="flex justify-between"><span className="text-slate-500">Acabado:</span><span className="font-medium">{item.CodAcabado}</span></div>
+                        <div className="flex justify-between"><span className="text-slate-500">Ancho:</span><span>{item.Ancho}</span></div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {tabDetalle === 'historial' && (
+                <div className="space-y-4 pl-2">
+                  {selectedPedido.timeline && Array.isArray(selectedPedido.timeline) && selectedPedido.timeline.length > 0 ? (
+                    selectedPedido.timeline.map((ev, i) => (
+                      <div key={i} className="relative pl-6 border-l-2 border-slate-200 pb-2">
+                        <div className="absolute -left-[5px] top-0 w-2.5 h-2.5 rounded-full bg-blue-500 ring-4 ring-white" />
+                        <div className="text-sm font-bold text-slate-800">{ev.accion}</div>
+                        <div className="text-xs text-slate-500">{ev.user} · {ev.fecha} {ev.hora}</div>
+                        {ev.comment && <div className="mt-2 bg-amber-50 text-amber-800 text-xs p-2 rounded border border-amber-200">{ev.comment}</div>}
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-slate-500 text-sm">Sin eventos aún.</p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Barra de acciones - siempre visible abajo */}
+            <div className="flex-shrink-0 sticky bottom-0 z-10 bg-white border-t-2 border-slate-200 p-3 px-4 flex flex-wrap items-center justify-between gap-3 shadow-[0_-4px_12px_rgba(0,0,0,0.08)]">
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => alert('Exportar: ' + cod(selectedPedido))} className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 border border-slate-300 rounded hover:bg-slate-50">
+                  <Download size={14} /> Exportar
+                </button>
+                <button type="button" onClick={() => alert('Agendar reunión: ' + cod(selectedPedido))} className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 border border-slate-300 rounded hover:bg-slate-50">
+                  <Calendar size={14} /> Agendar
+                </button>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap justify-end">
+                {canApprove(selectedPedido) ? (
+                  <>
+                    <button
+                      onClick={() => { const r = prompt('Motivo de rechazo:'); if (r) executeAction('reject', r); }}
+                      disabled={loading}
+                      className="flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-white bg-red-600 border border-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50 shadow-sm"
+                    >
+                      <XCircle size={18} /> Rechazar
+                    </button>
+                    {user?.role === 'ADMIN' ? (
+                      <>
+                        <button
+                          onClick={() => setShowAdminDelegate(true)}
+                          disabled={loading}
+                          className="flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-blue-600 border border-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 shadow-sm"
+                        >
+                          {loading ? <Loader2 className="animate-spin" size={18} /> : <CheckCircle size={18} />}
+                          Aprobar en nombre de...
+                        </button>
+                        {showAdminDelegate && (
+                          <AdminDelegateModal
+                            estado={selectedPedido.estadoFlujo || selectedPedido.EstadoFlujo}
+                            approversByEstado={approversByEstado}
+                            onConfirm={(opts) => { executeAction('approve', '', opts); setShowAdminDelegate(false); }}
+                            onCancel={() => setShowAdminDelegate(false)}
+                            loading={loading}
+                          />
+                        )}
+                      </>
+                    ) : (
+                      <button
+                        onClick={() => executeAction('approve')}
+                        disabled={loading}
+                        className="flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-blue-600 border border-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 shadow-sm"
+                      >
+                        {loading ? <Loader2 className="animate-spin" size={18} /> : <CheckCircle size={18} />}
+                        {getApprovalButtonLabel(selectedPedido.estadoFlujo || selectedPedido.EstadoFlujo, user)}
+                      </button>
+                    )}
+                  </>
+                ) : !canRestoreRejected?.(selectedPedido) ? (
+                  <div className="flex items-center gap-2 px-4 py-2 text-slate-500 bg-slate-100 rounded-lg text-sm border border-slate-200">
+                    <Lock size={16} /> Esperando aprobación de nivel superior
+                  </div>
+                ) : null}
+                {canRollback(selectedPedido) && (
+                  <button
+                    type="button"
+                    onClick={() => executeRollback()}
+                    disabled={loading}
+                    className="px-3 py-2 text-sm font-bold text-red-700 bg-red-100 border border-red-300 rounded-lg hover:bg-red-200 flex items-center gap-1.5"
+                  >
+                    <Undo2 size={16} /> Deshacer
+                  </button>
+                )}
+                {canRestoreRejected?.(selectedPedido) && (
+                  <button
+                    type="button"
+                    onClick={() => executeRestoreToZ001?.()}
+                    disabled={loading}
+                    className="flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-white bg-emerald-600 border border-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50 shadow-sm"
+                  >
+                    {loading ? <Loader2 className="animate-spin" size={18} /> : <Undo2 size={18} />}
+                    Volver a Z001
+                  </button>
+                )}
+                {user.role === 'ADMIN' && (
+                  <button onClick={() => { const m = prompt('Motivo Override:'); if (m) executeAction('override', m); }} className="text-xs font-bold text-red-500 hover:text-red-700">Override</button>
+                )}
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="flex items-center justify-center h-full text-slate-400 flex-col">
+            <FileText size={48} className="mb-4 opacity-20" />
+            <p>Selecciona un pedido</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,27 @@
+import React from 'react';
+import { Database } from 'lucide-react';
+
+export function LoginScreen({ loginUser, setLoginUser, loginPass, setLoginPass, loginError, handleLogin }) {
+  return (
+    <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md border-t-4 border-blue-600">
+        <div className="text-center mb-8">
+          <h1 className="text-3xl font-black text-slate-800">InsightFlow <span className="text-blue-600">Z</span></h1>
+          <p className="text-slate-500 text-sm mt-1">Estrategias de Liberación</p>
+        </div>
+        <form onSubmit={handleLogin} className="space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Usuario SAP</label>
+            <input type="text" value={loginUser} onChange={e => setLoginUser(e.target.value)} className="w-full p-3 border rounded-lg bg-slate-50 outline-none focus:ring-2 focus:ring-blue-500" placeholder="ej. sol.fung" />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Contraseña</label>
+            <input type="password" value={loginPass} onChange={e => setLoginPass(e.target.value)} className="w-full p-3 border rounded-lg bg-slate-50 outline-none focus:ring-2 focus:ring-blue-500" placeholder="••••••••" />
+          </div>
+          {loginError && <div className="text-red-500 text-sm font-bold bg-red-50 p-2 rounded">{loginError}</div>}
+          <button type="submit" className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg flex justify-center items-center gap-2">Ingresar al Sistema</button>
+        </form>
+      </div>
+    </div>
+  );
+}
