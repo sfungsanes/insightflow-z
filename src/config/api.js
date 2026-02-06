@@ -1,4 +1,5 @@
-const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwb7YwIbRWcqMHyQql2G1Qhb8_FG2uyxzmbH7cJnPlcSXmDXTM-1dTR-ak02FADsfM6fw/exec';
+// URL desde variable de entorno (Vercel) o fallback para desarrollo local
+const GOOGLE_SCRIPT_URL = import.meta.env.VITE_API_URL || 'https://script.google.com/macros/s/AKfycbwb7YwIbRWcqMHyQql2G1Qhb8_FG2uyxzmbH7cJnPlcSXmDXTM-1dTR-ak02FADsfM6fw/exec';
 
 function normalizePedido(p) {
   if (!p) return p;

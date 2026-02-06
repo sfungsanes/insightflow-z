@@ -5,8 +5,8 @@ import { ESTADOS } from '../config/constants';
 
 export function DashboardView({ user, roleInfo, pedidos }) {
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+    <div className="space-y-4 md:space-y-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
         {[
           { id: 'Z000', label: 'PCP', color: 'border-blue-500', text: 'text-blue-600' },
           { id: 'Z001', label: 'Textil', color: 'border-purple-500', text: 'text-purple-600' },
@@ -24,7 +24,7 @@ export function DashboardView({ user, roleInfo, pedidos }) {
           );
         })}
       </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
         <Card className="h-96 flex flex-col">
           <h3 className="font-bold mb-4 flex gap-2 text-slate-700"><BarChart3 size={20} /> Resumen por Estado</h3>
           <div className="flex-1 overflow-y-auto space-y-2 pr-2">

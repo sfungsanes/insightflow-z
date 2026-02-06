@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   Search, Clock, CheckCircle, XCircle, Loader2, Lock, FileText, Undo2,
-  List, Settings, Download, Calendar
+  List, Settings, Download, Calendar, ArrowLeft
 } from 'lucide-react';
 import { Badge } from '../components';
 import { ESTADOS, TIPO_TELA, TIPO_MERCADO } from '../config/constants';
@@ -26,8 +26,8 @@ function AdminDelegateModal({ estado, approversByEstado, onConfirm, onCancel, lo
   const defaultOpt = list[0];
   const [selected, setSelected] = useState(defaultOpt ? { approverName: defaultOpt.name, liberacionTipo: defaultOpt.liberacionTipo } : null);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={onCancel}>
-      <div className="bg-white rounded-xl shadow-xl p-5 max-w-sm w-full mx-4 border border-slate-200" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" onClick={onCancel}>
+      <div className="bg-white rounded-t-2xl sm:rounded-xl shadow-xl p-5 w-full sm:max-w-sm sm:mx-4 max-h-[90vh] overflow-y-auto border border-slate-200" onClick={(e) => e.stopPropagation()}>
         <p className="text-sm font-semibold text-slate-700 mb-3">Aprobar en nombre de (ej. vacaciones):</p>
         <select
           value={selected?.approverName || ''}
@@ -35,19 +35,19 @@ function AdminDelegateModal({ estado, approversByEstado, onConfirm, onCancel, lo
             const opt = list.find((o) => o.name === e.target.value);
             if (opt) setSelected({ approverName: opt.name, liberacionTipo: opt.liberacionTipo });
           }}
-          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg mb-4 focus:ring-2 focus:ring-blue-500"
+          className="w-full px-4 py-3 text-base border border-slate-300 rounded-lg mb-4 focus:ring-2 focus:ring-blue-500 touch-manipulation"
         >
           {list.map((o) => (
             <option key={o.name} value={o.name}>{o.label}</option>
           ))}
         </select>
-        <div className="flex gap-2 justify-end">
-          <button type="button" onClick={onCancel} className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg">Cancelar</button>
+        <div className="flex gap-3 justify-end mt-4">
+          <button type="button" onClick={onCancel} className="px-5 py-3 min-h-[48px] text-base font-medium text-slate-600 hover:bg-slate-100 rounded-xl touch-manipulation">Cancelar</button>
           <button
             type="button"
             onClick={() => selected && onConfirm(selected)}
             disabled={loading}
-            className="px-4 py-2 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg disabled:opacity-50"
+            className="px-5 py-3 min-h-[48px] text-base font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl disabled:opacity-50 touch-manipulation"
           >
             Aprobar
           </button>
@@ -112,9 +112,9 @@ export function BandejaView({
   const miBandejaCount = pedidos.filter((p) => isPendiente(p) && canApprove(p)).length;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 h-[calc(100vh-200px)] min-h-[480px]">
-      {/* Lista izquierda */}
-      <div className="bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden shadow-sm lg:col-span-1">
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 h-[calc(100vh-180px)] md:h-[calc(100vh-220px)] min-h-[400px] lg:min-h-[480px]">
+      {/* Lista - oculta en móvil cuando hay pedido seleccionado */}
+      <div className={`bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden shadow-sm lg:col-span-1 ${selectedPedido ? 'hidden lg:flex' : ''}`}>
         <div className="p-2 bg-slate-50 border-b space-y-2">
           <div className="relative">
             <Search className="absolute left-2.5 top-2 text-slate-400" size={14} />
@@ -149,16 +149,16 @@ export function BandejaView({
             )}
           </div>
           <div className="grid grid-cols-4 gap-0.5 text-[10px] font-bold">
-            <button type="button" onClick={() => setTabLista('miBandeja')} className={`py-1.5 rounded transition-all ${tabLista === 'miBandeja' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`} title="Pendientes que yo puedo aprobar">
+            <button type="button" onClick={() => setTabLista('miBandeja')} className={`py-2 sm:py-1.5 rounded-lg transition-all touch-manipulation min-h-[44px] sm:min-h-0 ${tabLista === 'miBandeja' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`} title="Pendientes que yo puedo aprobar">
               Mi Bandeja {miBandejaCount > 0 && <span className="ml-0.5 bg-red-500 text-white px-1 rounded-full">{miBandejaCount}</span>}
             </button>
-            <button type="button" onClick={() => setTabLista('pendienteTodos')} className={`py-1.5 rounded transition-all ${tabLista === 'pendienteTodos' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`} title="Todos los pendientes, filtrar por estado">
+            <button type="button" onClick={() => setTabLista('pendienteTodos')} className={`py-2 sm:py-1.5 rounded-lg transition-all touch-manipulation min-h-[44px] sm:min-h-0 ${tabLista === 'pendienteTodos' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`} title="Todos los pendientes">
               Pend. Todos
             </button>
-            <button type="button" onClick={() => setTabLista('aprobadosPorMi')} className={`py-1.5 rounded transition-all ${tabLista === 'aprobadosPorMi' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`} title="Pedidos que yo aprobé">
+            <button type="button" onClick={() => setTabLista('aprobadosPorMi')} className={`py-2 sm:py-1.5 rounded-lg transition-all touch-manipulation min-h-[44px] sm:min-h-0 ${tabLista === 'aprobadosPorMi' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`} title="Aprobados por mí">
               Aprob. mí
             </button>
-            <button type="button" onClick={() => setTabLista('historico')} className={`py-1.5 rounded transition-all ${tabLista === 'historico' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`}>
+            <button type="button" onClick={() => setTabLista('historico')} className={`py-2 sm:py-1.5 rounded-lg transition-all touch-manipulation min-h-[44px] sm:min-h-0 ${tabLista === 'historico' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`}>
               Histórico
             </button>
           </div>
@@ -170,7 +170,7 @@ export function BandejaView({
               <div
                 key={cod(p)}
                 onClick={() => setSelectedPedido(p)}
-                className={`list-item py-2.5 px-3 border-b border-slate-100 cursor-pointer transition-colors hover:bg-slate-50 ${selected ? 'bg-blue-50 border-l-4 border-l-blue-600' : ''}`}
+                className={`list-item py-3 px-3 sm:py-2.5 border-b border-slate-100 cursor-pointer transition-colors hover:bg-slate-50 active:bg-slate-100 touch-manipulation min-h-[60px] sm:min-h-0 flex flex-col justify-center ${selected ? 'bg-blue-50 border-l-4 border-l-blue-600' : ''}`}
               >
                 <div className="flex justify-between items-start gap-1 mb-0.5">
                   <span className="font-bold text-xs text-slate-800 truncate">{cod(p)}</span>
@@ -198,10 +198,16 @@ export function BandejaView({
         </div>
       </div>
 
-      {/* Panel detalle derecha */}
-      <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden shadow-sm min-h-0">
+      {/* Panel detalle - en móvil se muestra cuando hay pedido seleccionado */}
+      <div className={`lg:col-span-2 bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden shadow-sm min-h-0 ${!selectedPedido ? 'hidden lg:flex' : ''}`}>
         {selectedPedido ? (
           <>
+            {/* Botón Volver en móvil */}
+            <div className="lg:hidden flex-shrink-0 border-b border-slate-200 bg-slate-50">
+              <button type="button" onClick={() => setSelectedPedido(null)} className="w-full flex items-center gap-2 px-4 py-3 text-slate-700 font-medium hover:bg-slate-100 active:bg-slate-200 touch-manipulation min-h-[48px]">
+                <ArrowLeft size={20} /> Volver a la lista
+              </button>
+            </div>
             {/* Header detalle - compacto */}
             <div className="p-4 border-b border-slate-200 bg-white flex-shrink-0">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -218,9 +224,9 @@ export function BandejaView({
                     <span className="font-medium">{selectedPedido.NombreVendedor || selectedPedido.nombreVendedor || '—'}</span>
                   </div>
                 </div>
-                <div className="text-right space-y-3">
+                <div className="text-left md:text-right space-y-3 mt-4 md:mt-0">
                   <div>
-                    <p className="text-3xl font-bold text-slate-800">{(selectedPedido.totalMetros ?? selectedPedido.metros ?? 0).toLocaleString()} m</p>
+                    <p className="text-2xl md:text-3xl font-bold text-slate-800">{(selectedPedido.totalMetros ?? selectedPedido.metros ?? 0).toLocaleString()} m</p>
                     <p className="text-xs text-slate-500 uppercase tracking-wide">Volumen Total</p>
                   </div>
                   {(selectedPedido.totalValor ?? 0) > 0 && (
@@ -255,34 +261,49 @@ export function BandejaView({
             </div>
 
             {/* Tabs Posiciones | Detalles Técnicos | Historial */}
-            <div className="flex border-b border-slate-200 bg-white px-3 flex-shrink-0">
-              <button
-                type="button"
-                onClick={() => setTabDetalle('posiciones')}
-                className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors flex items-center gap-1 ${tabDetalle === 'posiciones' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}
-              >
+            <div className="flex border-b border-slate-200 bg-white px-2 md:px-3 flex-shrink-0 overflow-x-auto">
+              <button type="button" onClick={() => setTabDetalle('posiciones')} className={`flex-1 min-w-0 px-3 md:px-4 py-3 text-sm font-medium border-b-2 transition-colors flex items-center justify-center gap-1 touch-manipulation whitespace-nowrap ${tabDetalle === 'posiciones' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}>
                 <List size={14} /> Posiciones
               </button>
-              <button
-                type="button"
-                onClick={() => setTabDetalle('tecnico')}
-                className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors flex items-center gap-1 ${tabDetalle === 'tecnico' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}
-              >
-                <Settings size={14} /> Detalles Técnicos
+              <button type="button" onClick={() => setTabDetalle('tecnico')} className={`flex-1 min-w-0 px-3 md:px-4 py-3 text-sm font-medium border-b-2 transition-colors flex items-center justify-center gap-1 touch-manipulation whitespace-nowrap ${tabDetalle === 'tecnico' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}>
+                <Settings size={14} /> Técnico
               </button>
-              <button
-                type="button"
-                onClick={() => setTabDetalle('historial')}
-                className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors flex items-center gap-1 ${tabDetalle === 'historial' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}
-              >
+              <button type="button" onClick={() => setTabDetalle('historial')} className={`flex-1 min-w-0 px-3 md:px-4 py-3 text-sm font-medium border-b-2 transition-colors flex items-center justify-center gap-1 touch-manipulation whitespace-nowrap ${tabDetalle === 'historial' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}>
                 <Clock size={14} /> Historial
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3 min-h-[280px] flex flex-col">
+            <div className="flex-1 overflow-y-auto p-3 min-h-[200px] md:min-h-[280px] flex flex-col">
               {tabDetalle === 'posiciones' && (
-                <div className="bg-white rounded border border-slate-200 overflow-hidden shadow-sm flex-1 min-h-[260px] flex flex-col">
-                  <div className="overflow-auto flex-1 min-h-0">
+                <div className="bg-white rounded border border-slate-200 overflow-hidden shadow-sm flex-1 min-h-[200px] md:min-h-[260px] flex flex-col">
+                  {/* Vista móvil: cards en vez de tabla */}
+                  <div className="lg:hidden space-y-3">
+                    {(selectedPedido.items || []).map((item, idx) => (
+                      <div key={item.id_unico || idx} className="p-4 rounded-lg border border-slate-200 bg-slate-50/50">
+                        <div className="flex justify-between items-start mb-2">
+                          <span className="font-mono text-slate-500 text-xs">#{item.Item}</span>
+                          <span className="font-bold text-blue-700">{Number(item.Metros || 0).toLocaleString()} m</span>
+                        </div>
+                        <div className="font-medium text-slate-800">{item.CodArticulo}</div>
+                        <div className="text-sm text-blue-700">{item.NombreColor}</div>
+                        <div className="text-xs text-slate-500 mt-1">{item.DesArticulo}</div>
+                        <div className="flex gap-2 mt-2 text-xs">
+                          <span className="px-1.5 py-0.5 bg-slate-200 rounded">{item.Combinacion}</span>
+                          <span>{item.CodAcabado}</span>
+                          <span>{item.Ancho}</span>
+                          {item.Valor > 0 && <span className="font-bold text-green-600 ml-auto">S/ {Number(item.Valor).toLocaleString('es-PE', { minimumFractionDigits: 2 })}</span>}
+                        </div>
+                      </div>
+                    ))}
+                    {selectedPedido.items?.length > 0 && (
+                      <div className="p-3 bg-slate-100 rounded-lg font-bold flex justify-between text-slate-800">
+                        <span>TOTAL</span>
+                        <span>{(selectedPedido.totalMetros ?? 0).toLocaleString()} m · {((selectedPedido.totalValor ?? 0) > 0 ? 'S/ ' + (selectedPedido.totalValor ?? 0).toLocaleString('es-PE', { minimumFractionDigits: 2 }) : '-')}</span>
+                      </div>
+                    )}
+                  </div>
+                  {/* Vista desktop: tabla */}
+                  <div className="hidden lg:block overflow-auto flex-1 min-h-0">
                     <table className="w-full text-sm min-w-[700px]">
                       <thead className="bg-slate-50 text-slate-600 font-medium text-xs uppercase sticky top-0 z-[1]">
                         <tr>
@@ -370,34 +391,34 @@ export function BandejaView({
               )}
             </div>
 
-            {/* Barra de acciones - siempre visible abajo */}
-            <div className="flex-shrink-0 sticky bottom-0 z-10 bg-white border-t-2 border-slate-200 p-3 px-4 flex flex-wrap items-center justify-between gap-3 shadow-[0_-4px_12px_rgba(0,0,0,0.08)]">
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={() => alert('Exportar: ' + cod(selectedPedido))} className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 border border-slate-300 rounded hover:bg-slate-50">
+            {/* Barra de acciones - siempre visible abajo, touch-friendly en móvil */}
+            <div className="flex-shrink-0 sticky bottom-0 z-10 bg-white border-t-2 border-slate-200 p-3 md:p-4 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] safe-area-bottom">
+              <div className="flex items-center gap-2 order-2 sm:order-1">
+                <button type="button" onClick={() => alert('Exportar: ' + cod(selectedPedido))} className="flex items-center gap-1.5 px-3 py-2.5 min-h-[44px] text-xs md:text-sm font-medium text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50 touch-manipulation">
                   <Download size={14} /> Exportar
                 </button>
-                <button type="button" onClick={() => alert('Agendar reunión: ' + cod(selectedPedido))} className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 border border-slate-300 rounded hover:bg-slate-50">
+                <button type="button" onClick={() => alert('Agendar reunión: ' + cod(selectedPedido))} className="flex items-center gap-1.5 px-3 py-2.5 min-h-[44px] text-xs md:text-sm font-medium text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50 touch-manipulation">
                   <Calendar size={14} /> Agendar
                 </button>
               </div>
-              <div className="flex items-center gap-2 flex-wrap justify-end">
+              <div className="flex flex-col sm:flex-row gap-2 flex-wrap justify-end order-1 sm:order-2 w-full sm:w-auto">
                 {canApprove(selectedPedido) ? (
                   <>
                     <button
                       onClick={() => { const r = prompt('Motivo de rechazo:'); if (r) executeAction('reject', r); }}
                       disabled={loading}
-                      className="flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-white bg-red-600 border border-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50 shadow-sm"
+                      className="flex items-center justify-center gap-2 px-5 py-3.5 min-h-[48px] text-sm md:text-base font-bold text-white bg-red-600 border border-red-600 rounded-xl hover:bg-red-700 disabled:opacity-50 shadow-sm touch-manipulation w-full sm:w-auto"
                     >
-                      <XCircle size={18} /> Rechazar
+                      <XCircle size={20} /> Rechazar
                     </button>
                     {user?.role === 'ADMIN' ? (
                       <>
                         <button
                           onClick={() => setShowAdminDelegate(true)}
                           disabled={loading}
-                          className="flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-blue-600 border border-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 shadow-sm"
+                          className="flex items-center justify-center gap-2 px-5 py-3.5 min-h-[48px] text-sm md:text-base font-bold text-white bg-blue-600 border border-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 shadow-sm touch-manipulation w-full sm:w-auto"
                         >
-                          {loading ? <Loader2 className="animate-spin" size={18} /> : <CheckCircle size={18} />}
+                          {loading ? <Loader2 className="animate-spin" size={20} /> : <CheckCircle size={20} />}
                           Aprobar en nombre de...
                         </button>
                         {showAdminDelegate && (
@@ -414,16 +435,16 @@ export function BandejaView({
                       <button
                         onClick={() => executeAction('approve')}
                         disabled={loading}
-                        className="flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-blue-600 border border-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 shadow-sm"
+                        className="flex items-center justify-center gap-2 px-5 py-3.5 min-h-[48px] text-sm md:text-base font-bold text-white bg-blue-600 border border-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 shadow-sm touch-manipulation w-full sm:w-auto"
                       >
-                        {loading ? <Loader2 className="animate-spin" size={18} /> : <CheckCircle size={18} />}
+                        {loading ? <Loader2 className="animate-spin" size={20} /> : <CheckCircle size={20} />}
                         {getApprovalButtonLabel(selectedPedido.estadoFlujo || selectedPedido.EstadoFlujo, user)}
                       </button>
                     )}
                   </>
                 ) : !canRestoreRejected?.(selectedPedido) ? (
-                  <div className="flex items-center gap-2 px-4 py-2 text-slate-500 bg-slate-100 rounded-lg text-sm border border-slate-200">
-                    <Lock size={16} /> Esperando aprobación de nivel superior
+                  <div className="flex items-center gap-2 px-4 py-3 text-slate-500 bg-slate-100 rounded-xl text-sm border border-slate-200 min-h-[48px]">
+                    <Lock size={18} /> Esperando aprobación de nivel superior
                   </div>
                 ) : null}
                 {canRollback(selectedPedido) && (
@@ -431,9 +452,9 @@ export function BandejaView({
                     type="button"
                     onClick={() => executeRollback()}
                     disabled={loading}
-                    className="px-3 py-2 text-sm font-bold text-red-700 bg-red-100 border border-red-300 rounded-lg hover:bg-red-200 flex items-center gap-1.5"
+                    className="flex items-center justify-center gap-2 px-4 py-3 min-h-[48px] text-sm font-bold text-red-700 bg-red-100 border border-red-300 rounded-xl hover:bg-red-200 touch-manipulation w-full sm:w-auto"
                   >
-                    <Undo2 size={16} /> Deshacer
+                    <Undo2 size={18} /> Deshacer
                   </button>
                 )}
                 {canRestoreRejected?.(selectedPedido) && (
@@ -441,9 +462,9 @@ export function BandejaView({
                     type="button"
                     onClick={() => executeRestoreToZ001?.()}
                     disabled={loading}
-                    className="flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-white bg-emerald-600 border border-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50 shadow-sm"
+                    className="flex items-center justify-center gap-2 px-4 py-3.5 min-h-[48px] text-sm font-bold text-white bg-emerald-600 border border-emerald-600 rounded-xl hover:bg-emerald-700 disabled:opacity-50 shadow-sm touch-manipulation w-full sm:w-auto"
                   >
-                    {loading ? <Loader2 className="animate-spin" size={18} /> : <Undo2 size={18} />}
+                    {loading ? <Loader2 className="animate-spin" size={20} /> : <Undo2 size={20} />}
                     Volver a Z001
                   </button>
                 )}

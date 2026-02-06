@@ -1,1 +1,16 @@
 @import "tailwindcss";
+
+/* Responsive: safe area para móviles con notch */
+@supports (padding: max(0px)) {
+  body { padding-left: max(0px, env(safe-area-inset-left)); padding-right: max(0px, env(safe-area-inset-right)); }
+}
+
+/* Evita zoom en inputs en iOS */
+input, select, textarea { font-size: 16px; }
+
+/* Bottom nav safe area en móvil */
+.safe-area-bottom { padding-bottom: env(safe-area-inset-bottom, 0); }
+.pb-safe { padding-bottom: env(safe-area-inset-bottom, 0); }
+
+/* Touch-friendly */
+.touch-manipulation { touch-action: manipulation; }

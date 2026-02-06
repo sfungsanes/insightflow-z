@@ -5,10 +5,10 @@ import { Card } from '../components';
 export function AgendaView() {
   return (
     <div className="space-y-6">
-      <Card className="bg-gradient-to-r from-blue-600 to-indigo-700 text-white p-8 shadow-lg">
-        <div className="flex justify-between items-center">
-          <div><h2 className="text-3xl font-black mb-2">Comité Semanal PCP</h2><p className="text-blue-100">Próxima sesión de revisión estratégica</p></div>
-          <div className="text-center bg-white/10 p-4 rounded-lg backdrop-blur-sm border border-white/20"><div className="text-4xl font-bold">05</div><div className="text-sm uppercase tracking-wider">Febrero</div></div>
+      <Card className="bg-gradient-to-r from-blue-600 to-indigo-700 text-white p-6 md:p-8 shadow-lg">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+          <div><h2 className="text-2xl md:text-3xl font-black mb-2">Comité Semanal PCP</h2><p className="text-blue-100 text-sm md:text-base">Próxima sesión de revisión estratégica</p></div>
+          <div className="text-center bg-white/10 p-4 rounded-lg backdrop-blur-sm border border-white/20 flex-shrink-0"><div className="text-3xl md:text-4xl font-bold">05</div><div className="text-xs md:text-sm uppercase tracking-wider">Febrero</div></div>
         </div>
       </Card>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

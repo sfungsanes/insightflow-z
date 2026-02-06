@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   LayoutDashboard, CheckSquare, Calendar, GitFork, MessageSquare, LogOut,
-  Database, RefreshCw, Loader2
+  Database, RefreshCw, Loader2, Menu, X
 } from 'lucide-react';
 
 import { USERS, ROLES, ESTADOS, APPROVERS_BY_ESTADO } from './config/constants';
@@ -29,6 +29,7 @@ function App() {
   const [loginUser, setLoginUser] = useState('');
   const [loginPass, setLoginPass] = useState('');
   const [loginError, setLoginError] = useState('');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const loadData = async () => {
     setRefreshing(true);
@@ -345,8 +346,17 @@ function App() {
     libHoy: pedidos.filter(isLiberado).length
   };
 
+  const navItems = [
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'bandeja', label: 'Bandeja', icon: CheckSquare, badge: pendingCount },
+  { id: 'plan', label: 'Plan', icon: Calendar },
+  { id: 'cascade', label: 'Cascada', icon: GitFork },
+  { id: 'agenda', label: 'Agenda', icon: MessageSquare }
+];
+
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-800 flex font-sans">
+    <div className="min-h-screen bg-slate-100 text-slate-800 flex font-sans pb-safe">
+      {/* Sidebar desktop */}
       <aside className="w-64 bg-slate-900 text-slate-300 flex-col hidden md:flex shadow-xl z-20 flex-shrink-0">
         <div className="p-6 border-b border-slate-800">
           <h2 className="text-xl font-bold text-white flex items-center gap-2"><Database className="text-blue-500" /> InsightFlow Z</h2>
@@ -359,45 +369,79 @@ function App() {
           </div>
         </div>
         <nav className="flex-1 p-4 space-y-2">
-          <button onClick={() => setView('dashboard')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${view === 'dashboard' ? 'bg-blue-600 text-white' : 'hover:bg-slate-800'}`}><LayoutDashboard size={18} /> Dashboard</button>
-          <button onClick={() => setView('bandeja')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${view === 'bandeja' ? 'bg-blue-600 text-white' : 'hover:bg-slate-800'}`}>
-            <CheckSquare size={18} /> Bandeja
-            {pendingCount > 0 && <span className="ml-auto bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">{pendingCount}</span>}
-          </button>
-          <button onClick={() => setView('plan')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${view === 'plan' ? 'bg-blue-600 text-white' : 'hover:bg-slate-800'}`}><Calendar size={18} /> Planificación</button>
-          <button onClick={() => setView('cascade')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${view === 'cascade' ? 'bg-blue-600 text-white' : 'hover:bg-slate-800'}`}><GitFork size={18} /> Cascada</button>
-          <button onClick={() => setView('agenda')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${view === 'agenda' ? 'bg-blue-600 text-white' : 'hover:bg-slate-800'}`}><MessageSquare size={18} /> Agenda</button>
+          {navItems.map(({ id, label, icon: Icon, badge }) => (
+            <button key={id} onClick={() => setView(id)} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${view === id ? 'bg-blue-600 text-white' : 'hover:bg-slate-800'}`}>
+              <Icon size={18} /> {label}
+              {badge > 0 && <span className="ml-auto bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">{badge}</span>}
+            </button>
+          ))}
         </nav>
         <div className="p-4 border-t border-slate-800">
           <button onClick={() => setUser(null)} className="w-full flex items-center gap-2 text-slate-400 hover:text-white px-4 py-2"><LogOut size={16} /> Cerrar Sesión</button>
         </div>
       </aside>
 
-      <main className="flex-1 overflow-y-auto h-screen relative bg-slate-50">
-        <header className="bg-white border-b border-slate-200 p-4 sticky top-0 z-10 flex justify-between items-center shadow-sm">
-          <h1 className="text-xl font-bold uppercase tracking-tight text-slate-800 flex items-center gap-2">{view}</h1>
-          <div className="flex items-center gap-3">
+      {/* Mobile menu overlay */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-40 md:hidden" onClick={() => setMobileMenuOpen(false)}>
+          <div className="absolute inset-0 bg-black/50" />
+          <aside className="absolute left-0 top-0 bottom-0 w-72 bg-slate-900 text-slate-300 shadow-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
+            <div className="p-4 flex justify-between items-center border-b border-slate-800">
+              <h2 className="font-bold text-white flex items-center gap-2"><Database className="text-blue-500" /> InsightFlow Z</h2>
+              <button onClick={() => setMobileMenuOpen(false)} className="p-2 text-slate-400 hover:text-white"><X size={24} /></button>
+            </div>
+            <div className="p-4 flex items-center gap-3 bg-slate-800 rounded-lg mx-4 mt-4">
+              <div className={`w-10 h-10 rounded-full ${roleInfo.color} flex items-center justify-center text-white font-bold text-sm`}>{user.avatar}</div>
+              <div>
+                <p className="font-bold text-white">{user.name}</p>
+                <p className="text-xs text-slate-400">{roleInfo.label}</p>
+              </div>
+            </div>
+            <nav className="flex-1 p-4 space-y-1">
+              {navItems.map(({ id, label, icon: Icon, badge }) => (
+                <button key={id} onClick={() => { setView(id); setMobileMenuOpen(false); }} className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-lg transition-colors text-left ${view === id ? 'bg-blue-600 text-white' : 'hover:bg-slate-800'}`}>
+                  <Icon size={20} /> <span>{label}</span>
+                  {badge > 0 && <span className="ml-auto bg-red-500 text-white text-xs px-2 py-0.5 rounded-full font-bold">{badge}</span>}
+                </button>
+              ))}
+            </nav>
+            <div className="p-4 border-t border-slate-800">
+              <button onClick={() => setUser(null)} className="w-full flex items-center gap-2 text-slate-400 hover:text-white px-4 py-3 text-left"><LogOut size={18} /> Cerrar Sesión</button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      <main className="flex-1 overflow-y-auto min-h-screen relative bg-slate-50 pb-20 md:pb-0">
+        <header className="bg-white border-b border-slate-200 p-3 md:p-4 sticky top-0 z-10 flex justify-between items-center shadow-sm gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <button onClick={() => setMobileMenuOpen(true)} className="md:hidden p-2 -ml-2 rounded-lg hover:bg-slate-100 flex-shrink-0" aria-label="Menú">
+              <Menu size={24} className="text-slate-700" />
+            </button>
+            <h1 className="text-base md:text-xl font-bold uppercase tracking-tight text-slate-800 truncate">{view}</h1>
+          </div>
+          <div className="flex items-center gap-2 md:gap-3 flex-shrink-0">
             {(refreshing || loading || syncing) ? (
-              <span className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-red-50 border border-red-200 text-red-700 text-xs font-bold">
+              <span className="hidden sm:flex items-center gap-2 px-2 md:px-3 py-1.5 rounded-full bg-red-50 border border-red-200 text-red-700 text-xs font-bold">
                 <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
                 {refreshing ? 'Cargando...' : syncing ? 'Sincronizando...' : 'Procesando...'}
               </span>
             ) : (
-              <span className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+              <span className="hidden sm:flex items-center gap-2 px-2 md:px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
                 Actualizado
               </span>
             )}
-            <button onClick={loadData} disabled={refreshing} className="p-2 hover:bg-slate-100 rounded-full text-slate-500 hover:text-blue-600 transition-colors disabled:opacity-50" title="Refrescar"><RefreshCw size={20} /></button>
+            <button onClick={loadData} disabled={refreshing} className="p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center hover:bg-slate-100 rounded-full text-slate-500 hover:text-blue-600 transition-colors disabled:opacity-50" title="Refrescar" aria-label="Refrescar"><RefreshCw size={20} /></button>
           </div>
         </header>
 
         {view === 'bandeja' && (
-          <div className="bg-gradient-to-r from-blue-600 to-blue-700 text-white py-3 px-4 shadow-lg">
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-center max-w-7xl mx-auto">
-              <div className="bg-white/10 rounded p-2 backdrop-blur">
-                <p className="text-2xl font-bold">{kpiBandeja.miBandeja}</p>
-                <p className="text-xs opacity-90">Mi Bandeja</p>
+          <div className="bg-gradient-to-r from-blue-600 to-blue-700 text-white py-3 px-3 md:px-4 shadow-lg overflow-x-auto">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 md:gap-3 text-center max-w-7xl mx-auto min-w-0">
+              <div className="bg-white/10 rounded p-2 md:p-2.5 backdrop-blur min-w-[80px]">
+                <p className="text-xl md:text-2xl font-bold">{kpiBandeja.miBandeja}</p>
+                <p className="text-[10px] md:text-xs opacity-90">Mi Bandeja</p>
               </div>
               <div className="bg-white/10 rounded p-2 backdrop-blur">
                 <p className="text-2xl font-bold">{kpiBandeja.porAprobarM.toLocaleString()} m</p>
@@ -419,7 +463,7 @@ function App() {
           </div>
         )}
 
-        <div className="p-6 max-w-7xl mx-auto">
+        <div className="p-3 md:p-6 max-w-7xl mx-auto">
           {view === 'dashboard' && <DashboardView user={user} roleInfo={roleInfo} pedidos={pedidos} />}
           {view === 'bandeja' && (
             <BandejaView
@@ -443,6 +487,27 @@ function App() {
           {view === 'cascade' && <CascadeView buildTree={buildTree} />}
           {view === 'agenda' && <AgendaView />}
         </div>
+
+        {/* Bottom nav móvil - acceso rápido a Bandeja para aprobar */}
+        <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 z-30 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] safe-area-bottom">
+          <div className="flex justify-around items-center py-2 px-1">
+            {navItems.map(({ id, label, icon: Icon, badge }) => (
+              <button
+                key={id}
+                onClick={() => setView(id)}
+                className={`flex flex-col items-center justify-center gap-0.5 py-2 px-4 min-w-[64px] min-h-[56px] rounded-xl transition-colors touch-manipulation ${view === id ? 'bg-blue-50 text-blue-600' : 'text-slate-500 hover:bg-slate-50'}`}
+              >
+                <span className="relative">
+                  <Icon size={22} strokeWidth={2} />
+                  {badge > 0 && id === 'bandeja' && (
+                    <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center">{badge}</span>
+                  )}
+                </span>
+                <span className="text-[10px] font-medium">{label}</span>
+              </button>
+            ))}
+          </div>
+        </nav>
       </main>
     </div>
   );
