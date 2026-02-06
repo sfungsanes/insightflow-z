@@ -112,21 +112,21 @@ export function BandejaView({
   const miBandejaCount = pedidos.filter((p) => isPendiente(p) && canApprove(p)).length;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 h-[calc(100vh-180px)] md:h-[calc(100vh-220px)] min-h-[400px] lg:min-h-[480px]">
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 h-[calc(100vh-140px)] md:h-[calc(100vh-160px)] min-h-[400px] lg:min-h-[520px]">
       {/* Lista - oculta en móvil cuando hay pedido seleccionado */}
       <div className={`bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden shadow-sm lg:col-span-1 ${selectedPedido ? 'hidden lg:flex' : ''}`}>
-        <div className="p-2 bg-slate-50 border-b space-y-2">
+        <div className="p-1.5 md:p-2 bg-slate-50 border-b space-y-1.5">
           <div className="relative">
-            <Search className="absolute left-2.5 top-2 text-slate-400" size={14} />
+            <Search className="absolute left-2 top-1.5 text-slate-400" size={12} />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar pedido, cliente..."
-              className="w-full pl-8 py-1.5 text-sm border border-slate-300 rounded focus:border-blue-500 outline-none bg-white"
+              className="w-full pl-7 py-1 text-sm border border-slate-300 rounded focus:border-blue-500 outline-none bg-white"
             />
           </div>
-          <div className="flex gap-1 text-xs">
+          <div className="flex gap-1 text-[11px]">
             <select value={filterTela} onChange={(e) => setFilterTela(e.target.value)} className="flex-1 px-1.5 py-1 border border-slate-300 rounded text-slate-600 bg-white">
               <option value="">Tela</option>
               <option value="A">Tela Acabada</option>
@@ -149,16 +149,16 @@ export function BandejaView({
             )}
           </div>
           <div className="grid grid-cols-4 gap-0.5 text-[10px] font-bold">
-            <button type="button" onClick={() => setTabLista('miBandeja')} className={`py-2 sm:py-1.5 rounded-lg transition-all touch-manipulation min-h-[44px] sm:min-h-0 ${tabLista === 'miBandeja' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`} title="Pendientes que yo puedo aprobar">
+            <button type="button" onClick={() => setTabLista('miBandeja')} className={`py-1.5 sm:py-1 rounded transition-all touch-manipulation min-h-[40px] sm:min-h-0 ${tabLista === 'miBandeja' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`} title="Pendientes que yo puedo aprobar">
               Mi Bandeja {miBandejaCount > 0 && <span className="ml-0.5 bg-red-500 text-white px-1 rounded-full">{miBandejaCount}</span>}
             </button>
-            <button type="button" onClick={() => setTabLista('pendienteTodos')} className={`py-2 sm:py-1.5 rounded-lg transition-all touch-manipulation min-h-[44px] sm:min-h-0 ${tabLista === 'pendienteTodos' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`} title="Todos los pendientes">
+            <button type="button" onClick={() => setTabLista('pendienteTodos')} className={`py-1.5 sm:py-1 rounded transition-all touch-manipulation min-h-[40px] sm:min-h-0 ${tabLista === 'pendienteTodos' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`} title="Todos los pendientes">
               Pend. Todos
             </button>
-            <button type="button" onClick={() => setTabLista('aprobadosPorMi')} className={`py-2 sm:py-1.5 rounded-lg transition-all touch-manipulation min-h-[44px] sm:min-h-0 ${tabLista === 'aprobadosPorMi' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`} title="Aprobados por mí">
+            <button type="button" onClick={() => setTabLista('aprobadosPorMi')} className={`py-1.5 sm:py-1 rounded transition-all touch-manipulation min-h-[40px] sm:min-h-0 ${tabLista === 'aprobadosPorMi' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`} title="Aprobados por mí">
               Aprob. mí
             </button>
-            <button type="button" onClick={() => setTabLista('historico')} className={`py-2 sm:py-1.5 rounded-lg transition-all touch-manipulation min-h-[44px] sm:min-h-0 ${tabLista === 'historico' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`}>
+            <button type="button" onClick={() => setTabLista('historico')} className={`py-1.5 sm:py-1 rounded transition-all touch-manipulation min-h-[40px] sm:min-h-0 ${tabLista === 'historico' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`}>
               Histórico
             </button>
           </div>
@@ -170,21 +170,20 @@ export function BandejaView({
               <div
                 key={cod(p)}
                 onClick={() => setSelectedPedido(p)}
-                className={`list-item py-3 px-3 sm:py-2.5 border-b border-slate-100 cursor-pointer transition-colors hover:bg-slate-50 active:bg-slate-100 touch-manipulation min-h-[60px] sm:min-h-0 flex flex-col justify-center ${selected ? 'bg-blue-50 border-l-4 border-l-blue-600' : ''}`}
+                className={`list-item py-1.5 px-2.5 border-b border-slate-100 cursor-pointer transition-colors hover:bg-slate-50 active:bg-slate-100 touch-manipulation flex flex-col justify-center min-h-[52px] ${selected ? 'bg-blue-50 border-l-4 border-l-blue-600' : ''}`}
               >
-                <div className="flex justify-between items-start gap-1 mb-0.5">
-                  <span className="font-bold text-xs text-slate-800 truncate">{cod(p)}</span>
+                <div className="flex justify-between items-center gap-1">
+                  <span className="font-bold text-[11px] text-slate-800 truncate flex-1 min-w-0">{cod(p)}</span>
                   <Badge status={p.estadoFlujo || p.EstadoFlujo} />
                 </div>
-                <p className="text-xs text-slate-600 mb-1 truncate">{p.NombreCliente || p.cliente || '—'}</p>
-                <div className="flex justify-between items-center gap-1">
-                  <div className="flex gap-0.5 flex-wrap">
+                <p className="text-[11px] text-slate-600 truncate leading-tight">{p.NombreCliente || p.cliente || '—'}</p>
+                <div className="flex justify-between items-center gap-1 mt-0.5">
+                  <div className="flex gap-0.5 shrink-0">
                     <Badge variant="blue" label={getTipoTelaLabel(p.TipoTela || p.tipoTela).split(' ')[0]} />
                     <Badge variant="green" label={getTipoMercadoLabel(p.TipoMercado || p.tipoMercado)[0]} />
                   </div>
-                  <span className="font-bold text-blue-700 text-xs">{(p.totalMetros ?? p.metros ?? 0).toLocaleString()} m</span>
+                  <span className="font-bold text-blue-700 text-[11px]">{(p.totalMetros ?? p.metros ?? 0).toLocaleString()} m</span>
                 </div>
-                <div className="text-[10px] text-slate-400 mt-0.5">{p.Fecha || p.fechaProg || '—'}</div>
               </div>
             );
           })}
@@ -208,74 +207,48 @@ export function BandejaView({
                 <ArrowLeft size={20} /> Volver a la lista
               </button>
             </div>
-            {/* Header detalle - compacto */}
-            <div className="p-4 border-b border-slate-200 bg-white flex-shrink-0">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2 mb-1">
-                    <h1 className="text-xl font-bold text-slate-800">{cod(selectedPedido)}</h1>
+            {/* Header detalle - compacto para más espacio */}
+            <div className="p-2.5 md:p-3 border-b border-slate-200 bg-white flex-shrink-0">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h1 className="text-base md:text-lg font-bold text-slate-800 truncate">{cod(selectedPedido)}</h1>
                     <Badge status={selectedPedido.estadoFlujo || selectedPedido.EstadoFlujo} />
-                    <Badge variant="blue" label={getTipoTelaLabel(selectedPedido.TipoTela || selectedPedido.tipoTela)} />
+                    <Badge variant="blue" label={getTipoTelaLabel(selectedPedido.TipoTela || selectedPedido.tipoTela).split(' ')[0]} />
                     <Badge variant="green" label={getTipoMercadoLabel(selectedPedido.TipoMercado || selectedPedido.tipoMercado)} />
                   </div>
-                  <p className="text-lg text-blue-700 font-medium mb-1">{selectedPedido.NombreCliente || selectedPedido.cliente}</p>
-                  <p className="text-sm text-slate-500">Código: {selectedPedido.CodCliente || selectedPedido.codCliente || '—'}</p>
-                  <div className="flex items-center gap-2 mt-3 text-sm text-slate-600">
-                    <span className="font-medium">{selectedPedido.NombreVendedor || selectedPedido.nombreVendedor || '—'}</span>
-                  </div>
+                  <p className="text-sm md:text-base text-blue-700 font-medium truncate">{selectedPedido.NombreCliente || selectedPedido.cliente}</p>
+                  <p className="text-[11px] text-slate-500">Cod: {selectedPedido.CodCliente || selectedPedido.codCliente || '—'} · {selectedPedido.NombreVendedor || selectedPedido.nombreVendedor || '—'}</p>
+                  <p className="text-[10px] text-slate-400 mt-0.5">{selectedPedido.Fecha || selectedPedido.fechaProg || '—'} {selectedPedido.Hora || selectedPedido.hora || ''} · {(selectedPedido.items || []).length} ítems</p>
                 </div>
-                <div className="text-left md:text-right space-y-3 mt-4 md:mt-0">
-                  <div>
-                    <p className="text-2xl md:text-3xl font-bold text-slate-800">{(selectedPedido.totalMetros ?? selectedPedido.metros ?? 0).toLocaleString()} m</p>
-                    <p className="text-xs text-slate-500 uppercase tracking-wide">Volumen Total</p>
-                  </div>
-                  {(selectedPedido.totalValor ?? 0) > 0 && (
-                    <div>
-                      <p className="text-xl font-bold text-green-600">S/ {(selectedPedido.totalValor ?? 0).toLocaleString('es-PE', { minimumFractionDigits: 2 })}</p>
-                      <p className="text-xs text-slate-500 uppercase tracking-wide">Valor Estimado</p>
-                    </div>
-                  )}
+                <div className="flex flex-col items-end shrink-0">
+                  <p className="text-xl md:text-2xl font-bold text-slate-800">{(selectedPedido.totalMetros ?? selectedPedido.metros ?? 0).toLocaleString()} m</p>
+                  {(selectedPedido.totalValor ?? 0) > 0 && <p className="text-sm font-bold text-green-600">S/ {(selectedPedido.totalValor ?? 0).toLocaleString('es-PE', { minimumFractionDigits: 2 })}</p>}
                 </div>
               </div>
-
               {(selectedPedido.ObservacionPedido || selectedPedido.observacionPedido) && (
-                <div className="mt-4 p-3 bg-yellow-50 border-l-4 border-yellow-400 rounded-r text-sm text-amber-800">
+                <div className="mt-2 p-2 bg-yellow-50 border-l-4 border-yellow-400 rounded-r text-xs text-amber-800">
                   <strong>Obs:</strong> {selectedPedido.ObservacionPedido || selectedPedido.observacionPedido}
                 </div>
               )}
-
-              <div className="flex flex-wrap gap-4 mt-3 text-xs text-slate-500">
-                <div>
-                  <span className="block text-slate-400 uppercase">Fecha Creación</span>
-                  <span className="font-medium text-slate-700">{selectedPedido.Fecha || selectedPedido.fechaProg || '—'}</span>
-                </div>
-                <div>
-                  <span className="block text-slate-400 uppercase">Hora</span>
-                  <span className="font-medium text-slate-700">{selectedPedido.Hora || selectedPedido.hora || '—'}</span>
-                </div>
-                <div>
-                  <span className="block text-slate-400 uppercase">Items</span>
-                  <span className="font-medium text-slate-700">{(selectedPedido.items || []).length}</span>
-                </div>
-              </div>
             </div>
 
             {/* Tabs Posiciones | Detalles Técnicos | Historial */}
-            <div className="flex border-b border-slate-200 bg-white px-2 md:px-3 flex-shrink-0 overflow-x-auto">
-              <button type="button" onClick={() => setTabDetalle('posiciones')} className={`flex-1 min-w-0 px-3 md:px-4 py-3 text-sm font-medium border-b-2 transition-colors flex items-center justify-center gap-1 touch-manipulation whitespace-nowrap ${tabDetalle === 'posiciones' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}>
+            <div className="flex border-b border-slate-200 bg-white px-2 flex-shrink-0 overflow-x-auto">
+              <button type="button" onClick={() => setTabDetalle('posiciones')} className={`flex-1 min-w-0 px-2 md:px-3 py-2 text-xs md:text-sm font-medium border-b-2 transition-colors flex items-center justify-center gap-1 touch-manipulation whitespace-nowrap ${tabDetalle === 'posiciones' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}>
                 <List size={14} /> Posiciones
               </button>
-              <button type="button" onClick={() => setTabDetalle('tecnico')} className={`flex-1 min-w-0 px-3 md:px-4 py-3 text-sm font-medium border-b-2 transition-colors flex items-center justify-center gap-1 touch-manipulation whitespace-nowrap ${tabDetalle === 'tecnico' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}>
+              <button type="button" onClick={() => setTabDetalle('tecnico')} className={`flex-1 min-w-0 px-2 md:px-3 py-2 text-xs md:text-sm font-medium border-b-2 transition-colors flex items-center justify-center gap-1 touch-manipulation whitespace-nowrap ${tabDetalle === 'tecnico' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}>
                 <Settings size={14} /> Técnico
               </button>
-              <button type="button" onClick={() => setTabDetalle('historial')} className={`flex-1 min-w-0 px-3 md:px-4 py-3 text-sm font-medium border-b-2 transition-colors flex items-center justify-center gap-1 touch-manipulation whitespace-nowrap ${tabDetalle === 'historial' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}>
+              <button type="button" onClick={() => setTabDetalle('historial')} className={`flex-1 min-w-0 px-2 md:px-3 py-2 text-xs md:text-sm font-medium border-b-2 transition-colors flex items-center justify-center gap-1 touch-manipulation whitespace-nowrap ${tabDetalle === 'historial' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}>
                 <Clock size={14} /> Historial
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3 min-h-[200px] md:min-h-[280px] flex flex-col">
+            <div className="flex-1 overflow-y-auto p-2 md:p-3 min-h-[180px] flex flex-col">
               {tabDetalle === 'posiciones' && (
-                <div className="bg-white rounded border border-slate-200 overflow-hidden shadow-sm flex-1 min-h-[200px] md:min-h-[260px] flex flex-col">
+                <div className="bg-white rounded border border-slate-200 overflow-hidden shadow-sm flex-1 min-h-0 flex flex-col">
                   {/* Vista móvil: cards en vez de tabla */}
                   <div className="lg:hidden space-y-3">
                     {(selectedPedido.items || []).map((item, idx) => (
@@ -305,49 +278,49 @@ export function BandejaView({
                   {/* Vista desktop: tabla */}
                   <div className="hidden lg:block overflow-auto flex-1 min-h-0">
                     <table className="w-full text-sm min-w-[700px]">
-                      <thead className="bg-slate-50 text-slate-600 font-medium text-xs uppercase sticky top-0 z-[1]">
+                      <thead className="bg-slate-50 text-slate-600 font-medium text-[10px] uppercase sticky top-0 z-[1]">
                         <tr>
-                          <th className="py-2 px-2 text-left">Item</th>
-                          <th className="py-2 px-2 text-left">Artículo</th>
-                          <th className="py-2 px-2 text-left">Color</th>
-                          <th className="py-2 px-2 text-center">C/B</th>
-                          <th className="py-2 px-2 text-center">Acabado</th>
-                          <th className="py-2 px-2 text-center">Ancho</th>
-                          <th className="py-2 px-2 text-right">Metros</th>
-                          <th className="py-2 px-2 text-right">Precio</th>
-                          <th className="py-2 px-2 text-right">Valor</th>
+                          <th className="py-1 px-1.5 text-left">Item</th>
+                          <th className="py-1 px-1.5 text-left">Artículo</th>
+                          <th className="py-1 px-1.5 text-left">Color</th>
+                          <th className="py-1 px-1 text-center">C/B</th>
+                          <th className="py-1 px-1 text-center">Acab.</th>
+                          <th className="py-1 px-1 text-center">Ancho</th>
+                          <th className="py-1 px-1.5 text-right">Metros</th>
+                          <th className="py-1 px-1 text-right">Precio</th>
+                          <th className="py-1 px-1.5 text-right">Valor</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {(selectedPedido.items || []).map((item, idx) => (
                           <tr key={item.id_unico || idx} className="hover:bg-blue-50/50">
-                            <td className="py-2 px-2 font-mono text-slate-500 text-xs">#{item.Item}</td>
-                            <td className="py-2 px-2">
-                              <div className="font-medium text-slate-800">{item.CodArticulo}</div>
-                              <div className="text-xs text-slate-500">{item.DesArticulo}</div>
+                            <td className="py-1 px-1.5 font-mono text-slate-500 text-[11px]">#{item.Item}</td>
+                            <td className="py-1 px-1.5 max-w-[140px]">
+                              <div className="font-medium text-slate-800 text-xs truncate" title={item.CodArticulo}>{item.CodArticulo}</div>
+                              <div className="text-[10px] text-slate-500 truncate" title={item.DesArticulo}>{item.DesArticulo}</div>
                             </td>
-                            <td className="py-2 px-2">
-                              <div className="font-medium text-blue-700 text-sm">{item.NombreColor}</div>
-                              <div className="text-xs text-slate-500 font-mono">{item.CodColorLargo}</div>
+                            <td className="py-1 px-1.5 max-w-[100px]">
+                              <div className="font-medium text-blue-700 text-[11px] truncate">{item.NombreColor}</div>
+                              <div className="text-[10px] text-slate-500 font-mono truncate">{item.CodColorLargo}</div>
                             </td>
-                            <td className="py-2 px-2 text-center"><span className="px-1.5 py-0.5 bg-slate-100 rounded text-xs font-mono">{item.Combinacion}</span></td>
-                            <td className="py-2 px-2 text-center text-slate-600 text-xs font-mono">{item.CodAcabado}</td>
-                            <td className="py-2 px-2 text-center text-slate-600">{item.Ancho}</td>
-                            <td className="py-2 px-2 text-right font-bold text-slate-800">{Number(item.Metros || 0).toLocaleString()}</td>
-                            <td className="py-2 px-2 text-right text-slate-600">
+                            <td className="py-1 px-1 text-center"><span className="px-1 py-0.5 bg-slate-100 rounded text-[10px] font-mono">{item.Combinacion}</span></td>
+                            <td className="py-1 px-1 text-center text-slate-600 text-[10px] font-mono">{item.CodAcabado}</td>
+                            <td className="py-1 px-1 text-center text-slate-600 text-[11px]">{item.Ancho}</td>
+                            <td className="py-1 px-1.5 text-right font-bold text-slate-800 text-xs">{Number(item.Metros || 0).toLocaleString()}</td>
+                            <td className="py-1 px-1 text-right text-slate-600 text-[11px]">
                               {item.Precio > 0 ? Number(item.Precio).toFixed(2) : '-'}
-                              {(!item.Precio || item.Precio === 0) && <span className="text-amber-500 ml-1" title="Precio no definido">⚠</span>}
+                              {(!item.Precio || item.Precio === 0) && <span className="text-amber-500" title="Precio no definido">⚠</span>}
                             </td>
-                            <td className="py-2 px-2 text-right font-bold text-green-600">{item.Valor > 0 ? Number(item.Valor).toLocaleString('es-PE', { minimumFractionDigits: 2 }) : '-'}</td>
+                            <td className="py-1 px-1.5 text-right font-bold text-green-600 text-[11px]">{item.Valor > 0 ? Number(item.Valor).toLocaleString('es-PE', { minimumFractionDigits: 2 }) : '-'}</td>
                           </tr>
                         ))}
                       </tbody>
                       <tfoot className="bg-slate-50 font-bold sticky bottom-0">
                         <tr>
-                          <td colSpan={6} className="py-2 px-2 text-right uppercase text-xs text-slate-600">TOTAL:</td>
-                          <td className="py-2 px-2 text-right text-blue-700">{(selectedPedido.totalMetros ?? 0).toLocaleString()} m</td>
-                          <td className="py-2 px-2"></td>
-                          <td className="py-2 px-2 text-right text-green-600">
+                          <td colSpan={6} className="py-1 px-1.5 text-right uppercase text-[10px] text-slate-600">TOTAL:</td>
+                          <td className="py-1 px-1.5 text-right text-blue-700 text-xs">{(selectedPedido.totalMetros ?? 0).toLocaleString()} m</td>
+                          <td className="py-1 px-1"></td>
+                          <td className="py-1 px-1.5 text-right text-green-600 text-xs">
                             {(selectedPedido.totalValor ?? 0) > 0 ? 'S/ ' + (selectedPedido.totalValor ?? 0).toLocaleString('es-PE', { minimumFractionDigits: 2 }) : '-'}
                           </td>
                         </tr>
@@ -391,8 +364,8 @@ export function BandejaView({
               )}
             </div>
 
-            {/* Barra de acciones - siempre visible abajo, touch-friendly en móvil */}
-            <div className="flex-shrink-0 sticky bottom-0 z-10 bg-white border-t-2 border-slate-200 p-3 md:p-4 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] safe-area-bottom">
+            {/* Barra de acciones - siempre visible abajo (todos los botones conservados) */}
+            <div className="flex-shrink-0 sticky bottom-0 z-10 bg-white border-t-2 border-slate-200 p-2 md:p-3 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] safe-area-bottom">
               <div className="flex items-center gap-2 order-2 sm:order-1">
                 <button type="button" onClick={() => alert('Exportar: ' + cod(selectedPedido))} className="flex items-center gap-1.5 px-3 py-2.5 min-h-[44px] text-xs md:text-sm font-medium text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50 touch-manipulation">
                   <Download size={14} /> Exportar
