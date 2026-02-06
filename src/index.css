@@ -14,3 +14,9 @@ input, select, textarea { font-size: 16px; }
 
 /* Touch-friendly */
 .touch-manipulation { touch-action: manipulation; }
+
+/* Scroll en móvil - permite scroll táctil */
+.overscroll-contain { overscroll-behavior: contain; }
+@media (pointer: coarse) {
+  .overflow-y-auto { -webkit-overflow-scrolling: touch; }
+}

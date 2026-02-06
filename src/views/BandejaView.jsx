@@ -198,7 +198,7 @@ export function BandejaView({
       </div>
 
       {/* Panel detalle - en móvil se muestra cuando hay pedido seleccionado */}
-      <div className={`lg:col-span-2 bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden shadow-sm min-h-0 ${!selectedPedido ? 'hidden lg:flex' : ''}`}>
+      <div className={`lg:col-span-2 bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden shadow-sm min-h-0 h-full ${!selectedPedido ? 'hidden lg:flex' : ''}`}>
         {selectedPedido ? (
           <>
             {/* Botón Volver en móvil */}
@@ -246,11 +246,11 @@ export function BandejaView({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-2 md:p-3 min-h-[180px] flex flex-col">
+            <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-2 md:p-3 flex flex-col overscroll-contain" style={{ WebkitOverflowScrolling: 'touch' }}>
               {tabDetalle === 'posiciones' && (
                 <div className="bg-white rounded border border-slate-200 overflow-hidden shadow-sm flex-1 min-h-0 flex flex-col">
-                  {/* Vista móvil: cards en vez de tabla */}
-                  <div className="lg:hidden space-y-3">
+                  {/* Vista móvil: cards en vez de tabla - scrollable */}
+                  <div className="lg:hidden space-y-3 pb-4">
                     {(selectedPedido.items || []).map((item, idx) => (
                       <div key={item.id_unico || idx} className="p-4 rounded-lg border border-slate-200 bg-slate-50/50">
                         <div className="flex justify-between items-start mb-2">
