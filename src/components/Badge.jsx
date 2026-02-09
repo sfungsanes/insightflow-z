@@ -14,7 +14,7 @@ const STATUS_STYLES = {
 
 export function Badge({ status, label, variant, className = '' }) {
   if (variant) {
-    const styles = { blue: 'bg-blue-50 text-blue-700', green: 'bg-emerald-50 text-emerald-700', gray: 'bg-slate-100 text-slate-600' };
+    const styles = { blue: 'bg-blue-50 text-blue-700', green: 'bg-emerald-50 text-emerald-700', gray: 'bg-slate-100 text-slate-600', modificada: 'bg-orange-100 text-orange-800 border-orange-300 font-bold' };
     return <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${styles[variant] || styles.gray} ${className}`}>{label}</span>;
   }
   const displayLabel = label ?? ESTADO_LABELS[status] ?? status ?? '—';

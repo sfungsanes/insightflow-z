@@ -28,8 +28,14 @@ export function groupByCodPedido(pedidosFlat) {
         Receptor_Z003: row.Receptor_Z003 ?? row.receptor_Z003,
         Receptor_Z003_Tej: row.Receptor_Z003_Tej ?? row.receptor_Z003_Tej,
         Receptor_Z003_Tint: row.Receptor_Z003_Tint ?? row.receptor_Z003_Tint,
+        OrdenModificada: row.OrdenModificada ?? row.ordenModificada,
+        ordenModificada: row.OrdenModificada ?? row.ordenModificada,
         items: []
       };
+    }
+    if (row.OrdenModificada || row.ordenModificada) {
+      byCod[cod].OrdenModificada = true;
+      byCod[cod].ordenModificada = true;
     }
     byCod[cod].items.push({
       id_unico: row.id_unico,

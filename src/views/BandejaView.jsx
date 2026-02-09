@@ -170,10 +170,11 @@ export function BandejaView({
               <div
                 key={cod(p)}
                 onClick={() => setSelectedPedido(p)}
-                className={`list-item py-1.5 px-2.5 border-b border-slate-100 cursor-pointer transition-colors hover:bg-slate-50 active:bg-slate-100 touch-manipulation flex flex-col justify-center min-h-[52px] ${selected ? 'bg-blue-50 border-l-4 border-l-blue-600' : ''}`}
+                className={`list-item py-1.5 px-2.5 border-b border-slate-100 cursor-pointer transition-colors hover:bg-slate-50 active:bg-slate-100 touch-manipulation flex flex-col justify-center min-h-[52px] ${selected ? 'bg-blue-50 border-l-4 border-l-blue-600' : ''} ${p.ordenModificada ? 'bg-orange-50/80 border-l-4 border-l-orange-500' : ''}`}
               >
                 <div className="flex justify-between items-center gap-1">
                   <span className="font-bold text-[11px] text-slate-800 truncate flex-1 min-w-0">{cod(p)}</span>
+                  {p.ordenModificada && <Badge variant="modificada" label="MODIFICADA" />}
                   <Badge status={p.estadoFlujo || p.EstadoFlujo} />
                 </div>
                 <p className="text-[11px] text-slate-600 truncate leading-tight">{p.NombreCliente || p.cliente || '—'}</p>
@@ -213,6 +214,7 @@ export function BandejaView({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <h1 className="text-base md:text-lg font-bold text-slate-800 truncate">{cod(selectedPedido)}</h1>
+                    {selectedPedido.ordenModificada && <Badge variant="modificada" label="ORDEN MODIFICADA" />}
                     <Badge status={selectedPedido.estadoFlujo || selectedPedido.EstadoFlujo} />
                     <Badge variant="blue" label={getTipoTelaLabel(selectedPedido.TipoTela || selectedPedido.tipoTela).split(' ')[0]} />
                     <Badge variant="green" label={getTipoMercadoLabel(selectedPedido.TipoMercado || selectedPedido.tipoMercado)} />
@@ -226,6 +228,11 @@ export function BandejaView({
                   {(selectedPedido.totalValor ?? 0) > 0 && <p className="text-sm font-bold text-green-600">S/ {(selectedPedido.totalValor ?? 0).toLocaleString('es-PE', { minimumFractionDigits: 2 })}</p>}
                 </div>
               </div>
+              {selectedPedido.ordenModificada && (
+                <div className="mt-2 p-2.5 bg-orange-100 border-l-4 border-orange-500 rounded-r text-sm font-bold text-orange-900">
+                  ⚠️ ORDEN MODIFICADA — Vuelve a Z000 para que Sol lo re-apruebe y entre al flujo.
+                </div>
+              )}
               {(selectedPedido.ObservacionPedido || selectedPedido.observacionPedido) && (
                 <div className="mt-2 p-2 bg-yellow-50 border-l-4 border-yellow-400 rounded-r text-xs text-amber-800">
                   <strong>Obs:</strong> {selectedPedido.ObservacionPedido || selectedPedido.observacionPedido}

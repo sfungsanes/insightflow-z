@@ -3,6 +3,7 @@ const GOOGLE_SCRIPT_URL = import.meta.env.VITE_API_URL || 'https://script.google
 
 function normalizePedido(p) {
   if (!p) return p;
+  const ordenModificada = p.OrdenModificada === true || p.ordenModificada === true || (p.OrdenModificada || p.ordenModificada) === 'TRUE';
   return {
     ...p,
     id_unico: p.id_unico,
@@ -19,7 +20,8 @@ function normalizePedido(p) {
     codCliente: p.CodCliente ?? p.codCliente,
     nombreVendedor: p.NombreVendedor ?? p.nombreVendedor,
     tipoMercado: p.TipoMercado ?? p.tipoMercado,
-    observacionPedido: p.ObservacionPedido ?? p.observacionPedido
+    observacionPedido: p.ObservacionPedido ?? p.observacionPedido,
+    ordenModificada
   };
 }
 
