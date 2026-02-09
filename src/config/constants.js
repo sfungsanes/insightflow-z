@@ -1,4 +1,4 @@
-// ESTADOS DEL WORKFLOW Z
+// ESTADOS DEL WORKFLOW Z (alineado con backend v5.0)
 export const ESTADOS = {
   Z000: 'PENDIENTE_Z000',
   Z001: 'PENDIENTE_Z001',
@@ -7,7 +7,8 @@ export const ESTADOS = {
   LIBERADO: 'LIBERADO',
   LIBERADO_TEJ: 'LIBERADO_TEJ',
   LIBERADO_TINT: 'LIBERADO_TINT',
-  RECHAZADO: 'RECHAZADO'
+  RECHAZADO: 'RECHAZADO',
+  ELIMINADO_ERP: 'ELIMINADO_ERP' // Backend v5.0: items eliminados del ERP (no se muestran en lista)
 };
 
 export const ESTADO_LABELS = {
@@ -18,7 +19,8 @@ export const ESTADO_LABELS = {
   [ESTADOS.LIBERADO]: 'Liberado',
   [ESTADOS.LIBERADO_TEJ]: 'LIB TEJ',
   [ESTADOS.LIBERADO_TINT]: 'LIB TINT',
-  [ESTADOS.RECHAZADO]: 'Rechazado'
+  [ESTADOS.RECHAZADO]: 'Rechazado',
+  [ESTADOS.ELIMINADO_ERP]: 'Eliminado ERP'
 };
 
 export const TIPO_TELA = { A: 'TELA ACABADA', H: 'HILO', default: 'TELA' };

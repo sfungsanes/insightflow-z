@@ -62,7 +62,8 @@ function App() {
     }
   };
 
-  const estado = (p) => p.estadoFlujo || p.EstadoFlujo;
+  // Estado efectivo: órdenes modificadas se tratan como Z000 para que Sol las re-apruebe (backend v5.0)
+  const estado = (p) => (p && p.ordenModificada) ? ESTADOS.Z000 : (p?.estadoFlujo || p?.EstadoFlujo);
 
   const canApprove = (pedido) => {
     if (!user) return false;

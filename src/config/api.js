@@ -21,7 +21,8 @@ function normalizePedido(p) {
     nombreVendedor: p.NombreVendedor ?? p.nombreVendedor,
     tipoMercado: p.TipoMercado ?? p.tipoMercado,
     observacionPedido: p.ObservacionPedido ?? p.observacionPedido,
-    ordenModificada
+    ordenModificada,
+    EstadoERP: p.EstadoERP ?? p.estadoERP
   };
 }
 

@@ -13,7 +13,11 @@ export function DashboardView({ user, roleInfo, pedidos }) {
           { id: 'Z002', label: 'Gerencia', color: 'border-indigo-500', text: 'text-indigo-600' },
           { id: 'Z003', label: 'Planta', color: 'border-emerald-500', text: 'text-emerald-600' }
         ].map((level) => {
-          const subset = pedidos.filter((p) => (p.estadoFlujo || p.EstadoFlujo) === `PENDIENTE_${level.id}`);
+          // Z000 incluye órdenes modificadas (backend v5.0: se tratan como Z000 para re-aprobación)
+          const subset = pedidos.filter((p) => {
+            const est = p.ordenModificada ? 'PENDIENTE_Z000' : (p.estadoFlujo || p.EstadoFlujo);
+            return est === `PENDIENTE_${level.id}`;
+          });
           const meters = subset.reduce((a, b) => a + (b.totalMetros ?? Number(b.metros || 0)), 0);
           return (
             <Card key={level.id} className={`border-l-4 ${level.color}`}>
@@ -28,8 +32,11 @@ export function DashboardView({ user, roleInfo, pedidos }) {
         <Card className="h-96 flex flex-col">
           <h3 className="font-bold mb-4 flex gap-2 text-slate-700"><BarChart3 size={20} /> Resumen por Estado</h3>
           <div className="flex-1 overflow-y-auto space-y-2 pr-2">
-            {Object.values(ESTADOS).map((st) => {
-              const subset = pedidos.filter((p) => (p.estadoFlujo || p.EstadoFlujo) === st);
+            {Object.values(ESTADOS).filter((st) => st !== ESTADOS.ELIMINADO_ERP).map((st) => {
+              const subset = pedidos.filter((p) => {
+                const est = p.ordenModificada ? ESTADOS.Z000 : (p.estadoFlujo || p.EstadoFlujo);
+                return est === st;
+              });
               if (subset.length === 0) return null;
               return (
                 <div key={st} className="flex justify-between items-center p-3 bg-slate-50 rounded-lg border border-slate-100">

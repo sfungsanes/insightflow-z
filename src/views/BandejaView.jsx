@@ -82,8 +82,10 @@ export function BandejaView({
   const [tabDetalle, setTabDetalle] = useState('posiciones');
 
   const cod = (p) => p.CodPedido || p.codPedido;
+  // Estado efectivo: órdenes modificadas = Z000 para flujo (backend v5.0)
+  const estadoEfectivo = (p) => (p && p.ordenModificada) ? ESTADOS.Z000 : (p?.estadoFlujo || p?.EstadoFlujo);
   const isPendiente = (p) => {
-    const e = p.estadoFlujo || p.EstadoFlujo;
+    const e = estadoEfectivo(p);
     return e === ESTADOS.Z000 || e === ESTADOS.Z001 || e === ESTADOS.Z002 || e === ESTADOS.Z003;
   };
   const isHistorico = (p) => {
@@ -98,7 +100,7 @@ export function BandejaView({
   else listSource = pedidos.filter(isHistorico);
 
   if (tabLista === 'pendienteTodos' && filterEstado) {
-    listSource = listSource.filter((p) => (p.estadoFlujo || p.EstadoFlujo) === filterEstado);
+    listSource = listSource.filter((p) => estadoEfectivo(p) === filterEstado);
   }
   if (search.trim()) {
     const q = search.toLowerCase();
@@ -175,7 +177,7 @@ export function BandejaView({
                 <div className="flex justify-between items-center gap-1">
                   <span className="font-bold text-[11px] text-slate-800 truncate flex-1 min-w-0">{cod(p)}</span>
                   {p.ordenModificada && <Badge variant="modificada" label="MODIFICADA" />}
-                  <Badge status={p.estadoFlujo || p.EstadoFlujo} />
+                  <Badge status={estadoEfectivo(p)} label={p.ordenModificada ? 'Z000 Modificada' : undefined} />
                 </div>
                 <p className="text-[11px] text-slate-600 truncate leading-tight">{p.NombreCliente || p.cliente || '—'}</p>
                 <div className="flex justify-between items-center gap-1 mt-0.5">
@@ -215,7 +217,7 @@ export function BandejaView({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <h1 className="text-base md:text-lg font-bold text-slate-800 truncate">{cod(selectedPedido)}</h1>
                     {selectedPedido.ordenModificada && <Badge variant="modificada" label="ORDEN MODIFICADA" />}
-                    <Badge status={selectedPedido.estadoFlujo || selectedPedido.EstadoFlujo} />
+                    <Badge status={estadoEfectivo(selectedPedido)} label={selectedPedido.ordenModificada ? 'Z000 - Viene de modificación' : undefined} />
                     <Badge variant="blue" label={getTipoTelaLabel(selectedPedido.TipoTela || selectedPedido.tipoTela).split(' ')[0]} />
                     <Badge variant="green" label={getTipoMercadoLabel(selectedPedido.TipoMercado || selectedPedido.tipoMercado)} />
                   </div>
@@ -230,7 +232,7 @@ export function BandejaView({
               </div>
               {selectedPedido.ordenModificada && (
                 <div className="mt-2 p-2.5 bg-orange-100 border-l-4 border-orange-500 rounded-r text-sm font-bold text-orange-900">
-                  ⚠️ ORDEN MODIFICADA — Vuelve a Z000 para que Sol lo re-apruebe y entre al flujo.
+                  ⚠️ VIENE DE UNA MODIFICACIÓN — Salió de los estados de aprobación y vuelve a Z000. Sol debe re-aprobarlo para que entre al flujo.
                 </div>
               )}
               {(selectedPedido.ObservacionPedido || selectedPedido.observacionPedido) && (
@@ -418,7 +420,7 @@ export function BandejaView({
                         className="flex items-center justify-center gap-2 px-5 py-3.5 min-h-[48px] text-sm md:text-base font-bold text-white bg-blue-600 border border-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 shadow-sm touch-manipulation w-full sm:w-auto"
                       >
                         {loading ? <Loader2 className="animate-spin" size={20} /> : <CheckCircle size={20} />}
-                        {getApprovalButtonLabel(selectedPedido.estadoFlujo || selectedPedido.EstadoFlujo, user)}
+                        {getApprovalButtonLabel(estadoEfectivo(selectedPedido), user)}
                       </button>
                     )}
                   </>

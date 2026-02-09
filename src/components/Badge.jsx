@@ -9,7 +9,8 @@ const STATUS_STYLES = {
   [ESTADOS.LIBERADO]: 'bg-emerald-100 text-emerald-700 border-emerald-200',
   [ESTADOS.LIBERADO_TEJ]: 'bg-sky-100 text-sky-800 border-sky-200',
   [ESTADOS.LIBERADO_TINT]: 'bg-teal-100 text-teal-800 border-teal-200',
-  [ESTADOS.RECHAZADO]: 'bg-red-100 text-red-700 border-red-200'
+  [ESTADOS.RECHAZADO]: 'bg-red-100 text-red-700 border-red-200',
+  [ESTADOS.ELIMINADO_ERP]: 'bg-slate-200 text-slate-600 border-slate-300'
 };
 
 export function Badge({ status, label, variant, className = '' }) {
