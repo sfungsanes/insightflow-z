@@ -632,7 +632,18 @@ export function BandejaView({
             {/* Barra de acciones - siempre visible abajo (todos los botones conservados) */}
             <div className="flex-shrink-0 sticky bottom-0 z-10 bg-white border-t-2 border-slate-200 p-2 md:p-3 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] safe-area-bottom">
               <div className="flex items-center gap-2 order-2 sm:order-1">
-                <button type="button" onClick={() => exportPedidoPdf(selectedPedido)} className="flex items-center gap-1.5 px-3 py-2.5 min-h-[44px] text-xs md:text-sm font-medium text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50 touch-manipulation">
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      exportPedidoPdf(selectedPedido);
+                    } catch (e) {
+                      console.error(e);
+                      alert('Error al generar PDF: ' + (e?.message || e));
+                    }
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-2.5 min-h-[44px] text-xs md:text-sm font-medium text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50 touch-manipulation"
+                >
                   <Download size={14} /> Exportar PDF
                 </button>
                 <button type="button" onClick={() => alert('Agendar reunión: ' + cod(selectedPedido))} className="flex items-center gap-1.5 px-3 py-2.5 min-h-[44px] text-xs md:text-sm font-medium text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50 touch-manipulation">

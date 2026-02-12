@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import 'jspdf-autotable';
+import autoTable from 'jspdf-autotable';
 
 const TIPO_TELA_LABEL = { A: 'A - TELA ACABADA', H: 'H - HILO', default: 'C - TELA CRUDA' };
 const TIPO_MERCADO_LABEL = { L: 'L - LOCAL', E: 'E - EXPORT', F: 'F - FUTURA', default: 'L - LOCAL' };
@@ -80,7 +80,7 @@ export function exportPedidoPdf(pedido) {
     it.Valor ? Number(it.Valor).toLocaleString('es-PE', { minimumFractionDigits: 2 }) : '—'
   ]);
 
-  doc.autoTable({
+  autoTable(doc, {
     startY: y,
     head: [['ITM', 'ARTÍCULO', 'COLOR', 'ACAB.', 'ANCH.', 'METROS', 'PRECIO', 'VALOR']],
     body: tableData,
