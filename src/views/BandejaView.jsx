@@ -5,19 +5,21 @@ import {
 } from 'lucide-react';
 import { Badge } from '../components';
 import { ESTADOS, TIPO_TELA, TIPO_MERCADO, DESTINO_AREA, DESTINO_LABELS, TIPO_PEDIDO_PCP, SUB_ESTADOS, TIPO_ENLACE_PCP } from '../config/constants';
+import { exportPedidoPdf } from '../utils/exportPedidoPdf';
 
 function getTipoTelaLabel(t) { return TIPO_TELA[t] || TIPO_TELA.default; }
 function getTipoMercadoLabel(m) { return TIPO_MERCADO[m] || TIPO_MERCADO.default; }
 
 function getApprovalButtonLabel(estadoFlujo, user) {
-  if (estadoFlujo === ESTADOS.Z003) {
+  const e = String(estadoFlujo || '').trim().toUpperCase();
+  if (estadoFlujo === ESTADOS.Z003 || e === 'Z003' || e === 'PENDIENTE_Z003') {
     if (user?.liberacionTipo === 'TEJ') return 'Liberar Tejeduría (LIB TEJ)';
     if (user?.liberacionTipo === 'TINT') return 'Liberar Tintorería (LIB TINT)';
     return 'Confirmar Recepción';
   }
-  if (estadoFlujo === ESTADOS.Z000) return 'Aprobar Nivel 1 (Z001)';
-  if (estadoFlujo === ESTADOS.Z001) return 'Aprobar Nivel 2 (Z002)';
-  if (estadoFlujo === ESTADOS.Z002) return 'Aprobar Nivel 3 (Z003)';
+  if (estadoFlujo === ESTADOS.Z000 || e === 'Z000' || e === 'PENDIENTE_Z000') return 'Aprobar Nivel 1 (Z001)';
+  if (estadoFlujo === ESTADOS.Z001 || e === 'Z001' || e === 'PENDIENTE_Z001') return 'Aprobar Nivel 2 (Z002)';
+  if (estadoFlujo === ESTADOS.Z002 || e === 'Z002' || e === 'PENDIENTE_Z002') return 'Aprobar Nivel 3 (Z003)';
   return 'Aprobar / Avanzar';
 }
 
@@ -140,6 +142,13 @@ export function BandejaView({
   const cod = (p) => p.CodPedido || p.codPedido;
   // Estado efectivo: órdenes modificadas = Z000 para flujo (backend v5.0)
   const estadoEfectivo = (p) => (p && p.ordenModificada) ? ESTADOS.Z000 : (p?.estadoFlujo || p?.EstadoFlujo);
+  // Backend puede enviar "Z000" o "PENDIENTE_Z000"; el modal de etiqueta debe abrirse en ambos casos
+  const isEstadoZ000 = (p) => {
+    const e = estadoEfectivo(p);
+    if (!e) return false;
+    const s = String(e).trim().toUpperCase();
+    return s === 'PENDIENTE_Z000' || s === 'Z000';
+  };
   const isPendiente = (p) => {
     const e = estadoEfectivo(p);
     return e === ESTADOS.Z000 || e === ESTADOS.Z001 || e === ESTADOS.Z002 || e === ESTADOS.Z003;
@@ -623,8 +632,8 @@ export function BandejaView({
             {/* Barra de acciones - siempre visible abajo (todos los botones conservados) */}
             <div className="flex-shrink-0 sticky bottom-0 z-10 bg-white border-t-2 border-slate-200 p-2 md:p-3 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] safe-area-bottom">
               <div className="flex items-center gap-2 order-2 sm:order-1">
-                <button type="button" onClick={() => alert('Exportar: ' + cod(selectedPedido))} className="flex items-center gap-1.5 px-3 py-2.5 min-h-[44px] text-xs md:text-sm font-medium text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50 touch-manipulation">
-                  <Download size={14} /> Exportar
+                <button type="button" onClick={() => exportPedidoPdf(selectedPedido)} className="flex items-center gap-1.5 px-3 py-2.5 min-h-[44px] text-xs md:text-sm font-medium text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50 touch-manipulation">
+                  <Download size={14} /> Exportar PDF
                 </button>
                 <button type="button" onClick={() => alert('Agendar reunión: ' + cod(selectedPedido))} className="flex items-center gap-1.5 px-3 py-2.5 min-h-[44px] text-xs md:text-sm font-medium text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50 touch-manipulation">
                   <Calendar size={14} /> Agendar
@@ -644,7 +653,7 @@ export function BandejaView({
                       <>
                         <button
                           onClick={() => {
-                            if (estadoEfectivo(selectedPedido) === ESTADOS.Z000) {
+                            if (isEstadoZ000(selectedPedido)) {
                               setAfterPcpShowDelegate(true);
                               setShowPcpEtiqueta(true);
                             } else setShowAdminDelegate(true);
@@ -660,7 +669,7 @@ export function BandejaView({
                             estado={estadoEfectivo(selectedPedido)}
                             approversByEstado={approversByEstado}
                             onConfirm={(opts) => {
-                              executeAction('approve', '', opts, estadoEfectivo(selectedPedido) === ESTADOS.Z000 ? pendingPcpOptions : null);
+                              executeAction('approve', '', opts, isEstadoZ000(selectedPedido) ? pendingPcpOptions : null);
                               setShowAdminDelegate(false);
                               setPendingPcpOptions(null);
                             }}
@@ -672,7 +681,7 @@ export function BandejaView({
                     ) : (
                       <button
                         onClick={() => {
-                          if (estadoEfectivo(selectedPedido) === ESTADOS.Z000) {
+                          if (isEstadoZ000(selectedPedido)) {
                             setAfterPcpShowDelegate(false);
                             setShowPcpEtiqueta(true);
                           } else executeAction('approve');

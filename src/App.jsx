@@ -64,6 +64,8 @@ function App() {
 
   // Estado efectivo: órdenes modificadas se tratan como Z000 para que Sol las re-apruebe (backend v5.0)
   const estado = (p) => (p && p.ordenModificada) ? ESTADOS.Z000 : (p?.estadoFlujo || p?.EstadoFlujo);
+  // Backend puede enviar "Z000" o "PENDIENTE_Z000"; normalizar para comparaciones
+  const esZ000 = (est) => { const s = String(est || '').trim().toUpperCase(); return s === 'PENDIENTE_Z000' || s === 'Z000'; };
 
   const canApprove = (pedido) => {
     if (!user) return false;
@@ -71,7 +73,7 @@ function App() {
     if (!role) return false;
     if (role.nivel === 'ALL') return true;
     const est = estado(pedido);
-    if (est === ESTADOS.Z000 && role.nivel === 'Z000') return true;
+    if (esZ000(est) && role.nivel === 'Z000') return true;
     if (est === ESTADOS.Z001 && role.nivel === 'Z001') return true;
     if (est === ESTADOS.Z002 && role.nivel === 'Z002') return true;
     if (role.nivel === 'Z003') {
@@ -135,7 +137,7 @@ function App() {
     const effectiveLiberacionTipo = isAdminDelegating ? (delegateOptions.liberacionTipo || user.liberacionTipo) : user.liberacionTipo;
 
     if (action === 'approve') {
-      if (nextStatus === ESTADOS.Z000) {
+      if (esZ000(nextStatus)) {
         nextStatus = ESTADOS.Z001;
         updates.Aprobador_Z000 = approverName;
         updates.DestinoArea = pcpOptions?.destinoArea || DESTINO_AREA.AMBOS;
