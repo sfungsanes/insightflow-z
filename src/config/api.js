@@ -1,9 +1,19 @@
 // URL desde variable de entorno (Vercel) o fallback para desarrollo local
 const GOOGLE_SCRIPT_URL = import.meta.env.VITE_API_URL || 'https://script.google.com/macros/s/AKfycbwb7YwIbRWcqMHyQql2G1Qhb8_FG2uyxzmbH7cJnPlcSXmDXTM-1dTR-ak02FADsfM6fw/exec';
 
+function parseJsonArray(val) {
+  if (Array.isArray(val)) return val;
+  if (val == null || val === '') return [];
+  try {
+    const parsed = typeof val === 'string' ? JSON.parse(val) : val;
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) { return []; }
+}
+
 function normalizePedido(p) {
   if (!p) return p;
-  const ordenModificada = p.OrdenModificada === true || p.ordenModificada === true || (p.OrdenModificada || p.ordenModificada) === 'TRUE';
+  const raw = p.OrdenModificada ?? p.ordenModificada;
+  const ordenModificada = raw === true || raw === 'true' || raw === 'TRUE' || raw === 1 || raw === '1' || String(raw).trim().toUpperCase() === 'VERDADERO';
   return {
     ...p,
     id_unico: p.id_unico,
@@ -22,7 +32,13 @@ function normalizePedido(p) {
     tipoMercado: p.TipoMercado ?? p.tipoMercado,
     observacionPedido: p.ObservacionPedido ?? p.observacionPedido,
     ordenModificada,
-    EstadoERP: p.EstadoERP ?? p.estadoERP
+    EstadoERP: p.EstadoERP ?? p.estadoERP,
+    DestinoArea: p.DestinoArea ?? p.destinoArea,
+    TipoPedidoPCP: p.TipoPedidoPCP ?? p.tipoPedidoPCP,
+    SubEstadoTej: p.SubEstadoTej ?? p.subEstadoTej,
+    SubEstadoTint: p.SubEstadoTint ?? p.subEstadoTint,
+    ComentariosPCP: parseJsonArray(p.ComentariosPCP ?? p.comentariosPCP),
+    EnlacesPCP: parseJsonArray(p.EnlacesPCP ?? p.enlacesPCP)
   };
 }
 

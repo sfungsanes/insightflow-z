@@ -30,6 +30,12 @@ export function groupByCodPedido(pedidosFlat) {
         Receptor_Z003_Tint: row.Receptor_Z003_Tint ?? row.receptor_Z003_Tint,
         OrdenModificada: row.OrdenModificada ?? row.ordenModificada,
         ordenModificada: row.OrdenModificada ?? row.ordenModificada,
+        DestinoArea: row.DestinoArea ?? row.destinoArea,
+        TipoPedidoPCP: row.TipoPedidoPCP ?? row.tipoPedidoPCP,
+        SubEstadoTej: row.SubEstadoTej ?? row.subEstadoTej,
+        SubEstadoTint: row.SubEstadoTint ?? row.subEstadoTint,
+        ComentariosPCP: row.ComentariosPCP ?? row.comentariosPCP ?? [],
+        EnlacesPCP: row.EnlacesPCP ?? row.enlacesPCP ?? [],
         items: []
       };
     }
@@ -37,6 +43,15 @@ export function groupByCodPedido(pedidosFlat) {
       byCod[cod].OrdenModificada = true;
       byCod[cod].ordenModificada = true;
     }
+    if (row.DestinoArea ?? row.destinoArea) byCod[cod].DestinoArea = row.DestinoArea ?? row.destinoArea;
+    if (row.TipoPedidoPCP ?? row.tipoPedidoPCP) byCod[cod].TipoPedidoPCP = row.TipoPedidoPCP ?? row.tipoPedidoPCP;
+    if (row.SubEstadoTej ?? row.subEstadoTej) byCod[cod].SubEstadoTej = row.SubEstadoTej ?? row.subEstadoTej;
+    if (row.SubEstadoTint ?? row.subEstadoTint) byCod[cod].SubEstadoTint = row.SubEstadoTint ?? row.subEstadoTint;
+    const parseArr = (v) => { if (Array.isArray(v)) return v; if (typeof v === 'string' && v) { try { const q = JSON.parse(v); return Array.isArray(q) ? q : []; } catch (_) { return []; } } return []; };
+    const c = row.ComentariosPCP ?? row.comentariosPCP;
+    const e = row.EnlacesPCP ?? row.enlacesPCP;
+    if (c != null && parseArr(c).length) byCod[cod].ComentariosPCP = parseArr(c);
+    if (e != null && parseArr(e).length) byCod[cod].EnlacesPCP = parseArr(e);
     byCod[cod].items.push({
       id_unico: row.id_unico,
       Item: row.Item ?? row.item,

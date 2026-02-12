@@ -26,6 +26,34 @@ export const ESTADO_LABELS = {
 export const TIPO_TELA = { A: 'TELA ACABADA', H: 'HILO', default: 'TELA' };
 export const TIPO_MERCADO = { L: 'LOCAL', E: 'EXPORT', F: 'FUTURA', default: 'LOCAL' };
 
+/** Etiqueta PCP en Z000: para qué área va el pedido (Tejeduría / Tintorería / Ambos) */
+export const DESTINO_AREA = { TEJ: 'TEJ', TINT: 'TINT', AMBOS: 'AMBOS' };
+export const DESTINO_LABELS = {
+  [DESTINO_AREA.TEJ]: 'Tejeduría',
+  [DESTINO_AREA.TINT]: 'Tintorería',
+  [DESTINO_AREA.AMBOS]: 'Tejeduría y Tintorería (ambos)'
+};
+
+/** Tipo de pedido PCP: jalar stock crudo / crudo y acabar */
+export const TIPO_PEDIDO_PCP = {
+  CRUDO: 'Jalar stock de crudo',
+  CRUDO_ACABAR: 'Jalar stock de crudo y acabar'
+};
+
+/** Sub-estado por área para seguimiento (Programado / Inició / Finalizó) */
+export const SUB_ESTADOS = {
+  PROGRAMADO: 'Programado',
+  INICIO: 'Inició',
+  FINALIZO: 'Finalizó'
+};
+
+/** Tipos de enlace PCP (Drive/Dropbox): ficha técnica, CAD, etc. */
+export const TIPO_ENLACE_PCP = {
+  FICHA_TECNICA: 'Ficha técnica (PDF)',
+  CAD_TELA: 'CAD tela',
+  OTRO: 'Otro (Drive/Dropbox)'
+};
+
 export const ROLES = {
   PCP: { label: 'PCP / Planeamiento', nivel: 'Z000', color: 'bg-blue-600' },
   GERENCIA_TEXTIL: { label: 'Gerencia Unidad Textil', nivel: 'Z001', color: 'bg-purple-600' },

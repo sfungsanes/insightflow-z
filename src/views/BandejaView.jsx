@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import {
   Search, Clock, CheckCircle, XCircle, Loader2, Lock, FileText, Undo2,
-  List, Settings, Download, Calendar, ArrowLeft
+  List, Settings, Download, Calendar, ArrowLeft, MessageSquare, Link2
 } from 'lucide-react';
 import { Badge } from '../components';
-import { ESTADOS, TIPO_TELA, TIPO_MERCADO } from '../config/constants';
+import { ESTADOS, TIPO_TELA, TIPO_MERCADO, DESTINO_AREA, DESTINO_LABELS, TIPO_PEDIDO_PCP, SUB_ESTADOS, TIPO_ENLACE_PCP } from '../config/constants';
 
 function getTipoTelaLabel(t) { return TIPO_TELA[t] || TIPO_TELA.default; }
 function getTipoMercadoLabel(m) { return TIPO_MERCADO[m] || TIPO_MERCADO.default; }
@@ -19,6 +19,51 @@ function getApprovalButtonLabel(estadoFlujo, user) {
   if (estadoFlujo === ESTADOS.Z001) return 'Aprobar Nivel 2 (Z002)';
   if (estadoFlujo === ESTADOS.Z002) return 'Aprobar Nivel 3 (Z003)';
   return 'Aprobar / Avanzar';
+}
+
+function PcpEtiquetaModal({ onConfirm, onCancel, loading }) {
+  const [destinoArea, setDestinoArea] = useState(DESTINO_AREA.AMBOS);
+  const [tipoPedido, setTipoPedido] = useState('');
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" onClick={onCancel}>
+      <div className="bg-white rounded-t-2xl sm:rounded-xl shadow-xl p-5 w-full sm:max-w-sm sm:mx-4 max-h-[90vh] overflow-y-auto border border-slate-200" onClick={(e) => e.stopPropagation()}>
+        <p className="text-sm font-semibold text-slate-700 mb-2">Etiquetar destino del pedido (PCP)</p>
+        <p className="text-xs text-slate-500 mb-3">Indica para qué área va este pedido. Solo ese área podrá liberarlo.</p>
+        <label className="block text-xs font-medium text-slate-600 mb-1">¿Para qué área va? *</label>
+        <select
+          value={destinoArea}
+          onChange={(e) => setDestinoArea(e.target.value)}
+          className="w-full px-4 py-3 text-base border border-slate-300 rounded-lg mb-4 focus:ring-2 focus:ring-blue-500 touch-manipulation"
+        >
+          {Object.entries(DESTINO_LABELS).map(([k, v]) => (
+            <option key={k} value={k}>{v}</option>
+          ))}
+        </select>
+        <label className="block text-xs font-medium text-slate-600 mb-1">Tipo (opcional)</label>
+        <select
+          value={tipoPedido}
+          onChange={(e) => setTipoPedido(e.target.value)}
+          className="w-full px-4 py-3 text-base border border-slate-300 rounded-lg mb-4 focus:ring-2 focus:ring-blue-500 touch-manipulation"
+        >
+          <option value="">— Sin especificar —</option>
+          {Object.entries(TIPO_PEDIDO_PCP).map(([k, v]) => (
+            <option key={k} value={v}>{v}</option>
+          ))}
+        </select>
+        <div className="flex gap-3 justify-end mt-4">
+          <button type="button" onClick={onCancel} className="px-5 py-3 min-h-[48px] text-base font-medium text-slate-600 hover:bg-slate-100 rounded-xl touch-manipulation">Cancelar</button>
+          <button
+            type="button"
+            onClick={() => onConfirm({ destinoArea, tipoPedido: tipoPedido || undefined })}
+            disabled={loading}
+            className="px-5 py-3 min-h-[48px] text-base font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl disabled:opacity-50 touch-manipulation"
+          >
+            Aprobar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function AdminDelegateModal({ estado, approversByEstado, onConfirm, onCancel, loading }) {
@@ -68,6 +113,9 @@ export function BandejaView({
   executeAction,
   executeRollback,
   executeRestoreToZ001,
+  updateSubEstado,
+  updateComentariosPCP,
+  updateEnlacesPCP,
   approversByEstado = {},
   loading,
   syncing,
@@ -75,6 +123,14 @@ export function BandejaView({
 }) {
   const [search, setSearch] = useState('');
   const [showAdminDelegate, setShowAdminDelegate] = useState(false);
+  const [showPcpEtiqueta, setShowPcpEtiqueta] = useState(false);
+  const [pendingPcpOptions, setPendingPcpOptions] = useState(null);
+  const [afterPcpShowDelegate, setAfterPcpShowDelegate] = useState(false);
+  const [nuevoComentario, setNuevoComentario] = useState('');
+  const [nuevoEnlaceTipo, setNuevoEnlaceTipo] = useState(Object.values(TIPO_ENLACE_PCP)[0]);
+  const [nuevoEnlaceUrl, setNuevoEnlaceUrl] = useState('');
+  const [nuevoEnlaceLabel, setNuevoEnlaceLabel] = useState('');
+  const [replyingTo, setReplyingTo] = useState(null);
   const [filterTela, setFilterTela] = useState('');
   const [filterMercado, setFilterMercado] = useState('');
   const [filterEstado, setFilterEstado] = useState('');
@@ -220,6 +276,16 @@ export function BandejaView({
                     <Badge status={estadoEfectivo(selectedPedido)} label={selectedPedido.ordenModificada ? 'Z000 - Viene de modificación' : undefined} />
                     <Badge variant="blue" label={getTipoTelaLabel(selectedPedido.TipoTela || selectedPedido.tipoTela).split(' ')[0]} />
                     <Badge variant="green" label={getTipoMercadoLabel(selectedPedido.TipoMercado || selectedPedido.tipoMercado)} />
+                    {(selectedPedido.DestinoArea || selectedPedido.destinoArea) && (
+                      <span className="text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
+                        Para: {DESTINO_LABELS[(selectedPedido.DestinoArea || selectedPedido.destinoArea).toUpperCase()] || (selectedPedido.DestinoArea || selectedPedido.destinoArea)}
+                      </span>
+                    )}
+                    {(selectedPedido.TipoPedidoPCP || selectedPedido.tipoPedidoPCP) && (
+                      <span className="text-xs text-amber-700 bg-amber-100 px-2 py-0.5 rounded truncate max-w-[180px]" title={selectedPedido.TipoPedidoPCP || selectedPedido.tipoPedidoPCP}>
+                        {selectedPedido.TipoPedidoPCP || selectedPedido.tipoPedidoPCP}
+                      </span>
+                    )}
                   </div>
                   <p className="text-sm md:text-base text-blue-700 font-medium truncate">{selectedPedido.NombreCliente || selectedPedido.cliente}</p>
                   <p className="text-[11px] text-slate-500">Cod: {selectedPedido.CodCliente || selectedPedido.codCliente || '—'} · {selectedPedido.NombreVendedor || selectedPedido.nombreVendedor || '—'}</p>
@@ -252,6 +318,9 @@ export function BandejaView({
               </button>
               <button type="button" onClick={() => setTabDetalle('historial')} className={`flex-1 min-w-0 px-2 md:px-3 py-2 text-xs md:text-sm font-medium border-b-2 transition-colors flex items-center justify-center gap-1 touch-manipulation whitespace-nowrap ${tabDetalle === 'historial' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}>
                 <Clock size={14} /> Historial
+              </button>
+              <button type="button" onClick={() => setTabDetalle('pcp')} className={`flex-1 min-w-0 px-2 md:px-3 py-2 text-xs md:text-sm font-medium border-b-2 transition-colors flex items-center justify-center gap-1 touch-manipulation whitespace-nowrap ${tabDetalle === 'pcp' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:bg-slate-50'}`}>
+                <MessageSquare size={14} /> Comentarios
               </button>
             </div>
 
@@ -371,6 +440,184 @@ export function BandejaView({
                   )}
                 </div>
               )}
+
+              {tabDetalle === 'pcp' && (
+                <div className="space-y-6">
+                  <p className="text-xs text-slate-600">Todos pueden comentar, preguntar y responder. Enlaces a ficha técnica o CAD (Drive/Dropbox).</p>
+                  {/* Comentarios: todos pueden ver y escribir; responder entre sí */}
+                  <div className="bg-slate-50 rounded-xl border border-slate-200 p-4">
+                    <h4 className="text-sm font-bold text-slate-700 mb-2 flex items-center gap-2">
+                      <MessageSquare size={16} /> Comentarios y preguntas
+                    </h4>
+                    <ul className="space-y-2 mb-4 max-h-56 overflow-y-auto">
+                      {(selectedPedido.ComentariosPCP || selectedPedido.comentariosPCP || []).length === 0 ? (
+                        <li className="text-slate-500 text-sm">Sin comentarios aún. ¡Sé el primero!</li>
+                      ) : (
+                        (selectedPedido.ComentariosPCP || selectedPedido.comentariosPCP || []).map((c, i) => (
+                          <li key={i} className="text-sm bg-white p-3 rounded border border-slate-200">
+                            {c.enRespuestaA && (
+                              <div className="text-xs text-slate-500 mb-1.5 pl-2 border-l-2 border-blue-200">↳ En respuesta a: {c.enRespuestaA}</div>
+                            )}
+                            <div className="text-slate-800">{c.texto || c.comentario}</div>
+                            <div className="flex items-center justify-between gap-2 mt-1.5 flex-wrap">
+                              <span className="text-xs text-slate-500">{c.user || c.usuario} · {c.fecha || ''} {c.hora || ''}</span>
+                              <button
+                                type="button"
+                                onClick={() => setReplyingTo({ user: c.user || c.usuario, texto: (c.texto || c.comentario || '').slice(0, 60) + ((c.texto || c.comentario || '').length > 60 ? '…' : ''), index: i })}
+                                className="text-xs text-blue-600 hover:text-blue-800 font-medium"
+                              >
+                                Responder
+                              </button>
+                            </div>
+                          </li>
+                        ))
+                      )}
+                    </ul>
+                    {replyingTo && (
+                      <div className="mb-2 py-2 px-3 bg-blue-50 rounded-lg border border-blue-200 text-xs text-slate-600">
+                        Respondiendo a <strong>{replyingTo.user}</strong>: “{replyingTo.texto}”
+                        <button type="button" onClick={() => setReplyingTo(null)} className="ml-2 text-blue-600 hover:underline">Cancelar</button>
+                      </div>
+                    )}
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={nuevoComentario}
+                        onChange={(e) => setNuevoComentario(e.target.value)}
+                        placeholder={replyingTo ? 'Escribe tu respuesta...' : 'Comentario o pregunta...'}
+                        className="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const texto = nuevoComentario.trim();
+                          if (!texto || !updateComentariosPCP) return;
+                          const arr = selectedPedido.ComentariosPCP || selectedPedido.comentariosPCP || [];
+                          const now = new Date();
+                          const nuevo = [...arr, {
+                            texto,
+                            user: user?.name || 'Usuario',
+                            fecha: now.toLocaleDateString('es-PE'),
+                            hora: now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
+                            ...(replyingTo ? { enRespuestaA: `${replyingTo.user}: ${replyingTo.texto}` } : {})
+                          }];
+                          updateComentariosPCP(selectedPedido, nuevo);
+                          setNuevoComentario('');
+                          setReplyingTo(null);
+                        }}
+                        disabled={syncing || !nuevoComentario.trim()}
+                        className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50"
+                      >
+                        {replyingTo ? 'Responder' : 'Agregar'}
+                      </button>
+                    </div>
+                  </div>
+                  {/* Enlaces PCP (Drive / Dropbox) */}
+                  <div className="bg-slate-50 rounded-xl border border-slate-200 p-4">
+                    <h4 className="text-sm font-bold text-slate-700 mb-2 flex items-center gap-2">
+                      <Link2 size={16} /> Enlaces (Drive / Dropbox)
+                    </h4>
+                    <p className="text-xs text-slate-500 mb-3">Ficha técnica PDF, CAD de tela, etc.</p>
+                    <ul className="space-y-2 mb-4 max-h-40 overflow-y-auto">
+                      {(selectedPedido.EnlacesPCP || selectedPedido.enlacesPCP || []).length === 0 ? (
+                        <li className="text-slate-500 text-sm">Sin enlaces aún.</li>
+                      ) : (
+                        (selectedPedido.EnlacesPCP || selectedPedido.enlacesPCP || []).map((e, i) => (
+                          <li key={i} className="text-sm flex items-center gap-2">
+                            <span className="px-1.5 py-0.5 bg-blue-100 text-blue-800 rounded text-xs shrink-0">{e.tipo || e.label || 'Enlace'}</span>
+                            <a href={e.url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline truncate flex-1 min-w-0">
+                              {e.label || e.url}
+                            </a>
+                          </li>
+                        ))
+                      )}
+                    </ul>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
+                      <select
+                        value={nuevoEnlaceTipo}
+                        onChange={(e) => setNuevoEnlaceTipo(e.target.value)}
+                        className="px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                      >
+                        {Object.entries(TIPO_ENLACE_PCP).map(([k, v]) => (
+                          <option key={k} value={v}>{v}</option>
+                        ))}
+                      </select>
+                      <input
+                        type="url"
+                        value={nuevoEnlaceUrl}
+                        onChange={(e) => setNuevoEnlaceUrl(e.target.value)}
+                        placeholder="https://..."
+                        className="px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={nuevoEnlaceLabel}
+                      onChange={(e) => setNuevoEnlaceLabel(e.target.value)}
+                      placeholder="Etiqueta opcional (ej. Ficha art. 123)"
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 mb-2"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const url = (nuevoEnlaceUrl || '').trim();
+                        if (!url || !updateEnlacesPCP) return;
+                        const arr = selectedPedido.EnlacesPCP || selectedPedido.enlacesPCP || [];
+                        const nuevo = [...arr, { tipo: nuevoEnlaceTipo, url, label: (nuevoEnlaceLabel || url).trim() }];
+                        updateEnlacesPCP(selectedPedido, nuevo);
+                        setNuevoEnlaceUrl('');
+                        setNuevoEnlaceLabel('');
+                      }}
+                      disabled={syncing || !nuevoEnlaceUrl.trim()}
+                      className="w-full sm:w-auto px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      Agregar enlace
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Seguimiento: sub-estado por área (Programado / Inició / Finalizó) para pedidos liberados */}
+              {(estadoEfectivo(selectedPedido) === ESTADOS.LIBERADO_TEJ || estadoEfectivo(selectedPedido) === ESTADOS.LIBERADO_TINT || estadoEfectivo(selectedPedido) === ESTADOS.LIBERADO) && updateSubEstado && (
+                <div className="mt-4 p-4 bg-slate-50 rounded-xl border border-slate-200">
+                  <h4 className="text-sm font-bold text-slate-700 mb-3">Seguimiento por área</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {(estadoEfectivo(selectedPedido) === ESTADOS.LIBERADO_TEJ || estadoEfectivo(selectedPedido) === ESTADOS.LIBERADO) && (
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Tejeduría</label>
+                        <select
+                          value={selectedPedido.SubEstadoTej ?? selectedPedido.subEstadoTej ?? ''}
+                          onChange={(e) => updateSubEstado(selectedPedido, 'TEJ', e.target.value)}
+                          disabled={syncing}
+                          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
+                        >
+                          <option value="">— Estado —</option>
+                          {Object.entries(SUB_ESTADOS).map(([k, v]) => (
+                            <option key={k} value={v}>{v}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                    {(estadoEfectivo(selectedPedido) === ESTADOS.LIBERADO_TINT || estadoEfectivo(selectedPedido) === ESTADOS.LIBERADO) && (
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Tintorería</label>
+                        <select
+                          value={selectedPedido.SubEstadoTint ?? selectedPedido.subEstadoTint ?? ''}
+                          onChange={(e) => updateSubEstado(selectedPedido, 'TINT', e.target.value)}
+                          disabled={syncing}
+                          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
+                        >
+                          <option value="">— Estado —</option>
+                          {Object.entries(SUB_ESTADOS).map(([k, v]) => (
+                            <option key={k} value={v}>{v}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-500 mt-2">Programado → Inició → Finalizó (cerrar orden pendiente)</p>
+                </div>
+              )}
             </div>
 
             {/* Barra de acciones - siempre visible abajo (todos los botones conservados) */}
@@ -396,7 +643,12 @@ export function BandejaView({
                     {user?.role === 'ADMIN' ? (
                       <>
                         <button
-                          onClick={() => setShowAdminDelegate(true)}
+                          onClick={() => {
+                            if (estadoEfectivo(selectedPedido) === ESTADOS.Z000) {
+                              setAfterPcpShowDelegate(true);
+                              setShowPcpEtiqueta(true);
+                            } else setShowAdminDelegate(true);
+                          }}
                           disabled={loading}
                           className="flex items-center justify-center gap-2 px-5 py-3.5 min-h-[48px] text-sm md:text-base font-bold text-white bg-blue-600 border border-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 shadow-sm touch-manipulation w-full sm:w-auto"
                         >
@@ -405,23 +657,44 @@ export function BandejaView({
                         </button>
                         {showAdminDelegate && (
                           <AdminDelegateModal
-                            estado={selectedPedido.estadoFlujo || selectedPedido.EstadoFlujo}
+                            estado={estadoEfectivo(selectedPedido)}
                             approversByEstado={approversByEstado}
-                            onConfirm={(opts) => { executeAction('approve', '', opts); setShowAdminDelegate(false); }}
-                            onCancel={() => setShowAdminDelegate(false)}
+                            onConfirm={(opts) => {
+                              executeAction('approve', '', opts, estadoEfectivo(selectedPedido) === ESTADOS.Z000 ? pendingPcpOptions : null);
+                              setShowAdminDelegate(false);
+                              setPendingPcpOptions(null);
+                            }}
+                            onCancel={() => { setShowAdminDelegate(false); setPendingPcpOptions(null); }}
                             loading={loading}
                           />
                         )}
                       </>
                     ) : (
                       <button
-                        onClick={() => executeAction('approve')}
+                        onClick={() => {
+                          if (estadoEfectivo(selectedPedido) === ESTADOS.Z000) {
+                            setAfterPcpShowDelegate(false);
+                            setShowPcpEtiqueta(true);
+                          } else executeAction('approve');
+                        }}
                         disabled={loading}
                         className="flex items-center justify-center gap-2 px-5 py-3.5 min-h-[48px] text-sm md:text-base font-bold text-white bg-blue-600 border border-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 shadow-sm touch-manipulation w-full sm:w-auto"
                       >
                         {loading ? <Loader2 className="animate-spin" size={20} /> : <CheckCircle size={20} />}
                         {getApprovalButtonLabel(estadoEfectivo(selectedPedido), user)}
                       </button>
+                    )}
+                    {showPcpEtiqueta && (
+                      <PcpEtiquetaModal
+                        onConfirm={(opts) => {
+                          setPendingPcpOptions(opts);
+                          setShowPcpEtiqueta(false);
+                          if (afterPcpShowDelegate && user?.role === 'ADMIN') setShowAdminDelegate(true);
+                          else executeAction('approve', '', null, opts);
+                        }}
+                        onCancel={() => { setShowPcpEtiqueta(false); setAfterPcpShowDelegate(false); }}
+                        loading={loading}
+                      />
                     )}
                   </>
                 ) : !canRestoreRejected?.(selectedPedido) ? (

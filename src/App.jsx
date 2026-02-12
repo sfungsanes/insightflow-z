@@ -4,7 +4,7 @@ import {
   Database, RefreshCw, Loader2, Menu, X
 } from 'lucide-react';
 
-import { USERS, ROLES, ESTADOS, APPROVERS_BY_ESTADO } from './config/constants';
+import { USERS, ROLES, ESTADOS, APPROVERS_BY_ESTADO, DESTINO_AREA } from './config/constants';
 import { api } from './config/api';
 import { groupByCodPedido } from './utils/groupPedidos';
 import {
@@ -75,9 +75,17 @@ function App() {
     if (est === ESTADOS.Z001 && role.nivel === 'Z001') return true;
     if (est === ESTADOS.Z002 && role.nivel === 'Z002') return true;
     if (role.nivel === 'Z003') {
-      if (est === ESTADOS.Z003) return true;
-      if (est === ESTADOS.LIBERADO_TEJ && user.liberacionTipo === 'TINT') return true;
-      if (est === ESTADOS.LIBERADO_TINT && user.liberacionTipo === 'TEJ') return true;
+      const destino = (pedido?.DestinoArea || pedido?.destinoArea || '').toUpperCase();
+      const puedeTej = destino === '' || destino === DESTINO_AREA.TEJ || destino === DESTINO_AREA.AMBOS;
+      const puedeTint = destino === '' || destino === DESTINO_AREA.TINT || destino === DESTINO_AREA.AMBOS;
+      if (est === ESTADOS.Z003) {
+        if (user.liberacionTipo === 'TEJ' && puedeTej) return true;
+        if (user.liberacionTipo === 'TINT' && puedeTint) return true;
+        if (!user.liberacionTipo && (puedeTej || puedeTint)) return true;
+        return false;
+      }
+      if (est === ESTADOS.LIBERADO_TEJ && user.liberacionTipo === 'TINT' && puedeTint) return true;
+      if (est === ESTADOS.LIBERADO_TINT && user.liberacionTipo === 'TEJ' && puedeTej) return true;
     }
     return false;
   };
@@ -111,7 +119,7 @@ function App() {
     );
   };
 
-  const executeAction = async (action, comment = '', delegateOptions = null) => {
+  const executeAction = async (action, comment = '', delegateOptions = null, pcpOptions = null) => {
     if (!selectedPedido) return;
     const items = selectedPedido.items || [];
     if (items.length === 0) {
@@ -127,7 +135,14 @@ function App() {
     const effectiveLiberacionTipo = isAdminDelegating ? (delegateOptions.liberacionTipo || user.liberacionTipo) : user.liberacionTipo;
 
     if (action === 'approve') {
-      if (nextStatus === ESTADOS.Z000) { nextStatus = ESTADOS.Z001; updates.Aprobador_Z000 = approverName; logText = 'Pre-Aprobado PCP (Z000)'; }
+      if (nextStatus === ESTADOS.Z000) {
+        nextStatus = ESTADOS.Z001;
+        updates.Aprobador_Z000 = approverName;
+        updates.DestinoArea = pcpOptions?.destinoArea || DESTINO_AREA.AMBOS;
+        if (pcpOptions?.tipoPedido) updates.TipoPedidoPCP = pcpOptions.tipoPedido;
+        const destLabel = pcpOptions?.destinoArea === DESTINO_AREA.TEJ ? 'Tejeduría' : pcpOptions?.destinoArea === DESTINO_AREA.TINT ? 'Tintorería' : 'Ambos';
+        logText = `Pre-Aprobado PCP (Z000) → Para ${destLabel}`;
+      }
       else if (nextStatus === ESTADOS.Z001) { nextStatus = ESTADOS.Z002; updates.Aprobador_Z001 = approverName; logText = 'Aprobado Textil (Z001)'; }
       else if (nextStatus === ESTADOS.Z002) { nextStatus = ESTADOS.Z003; updates.Aprobador_Z002 = approverName; logText = 'Aprobado Gerencia (Z002)'; }
       else if (nextStatus === ESTADOS.Z003) {
@@ -176,6 +191,63 @@ function App() {
       console.error(e);
       setPedidos(pedidosAnteriores);
       alert('Error al sincronizar. Se revirtió el cambio.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const updateSubEstado = async (pedido, area, value) => {
+    if (!pedido?.items?.length) return;
+    const updates = area === 'TEJ' ? { SubEstadoTej: value } : { SubEstadoTint: value };
+    setSyncing(true);
+    try {
+      await Promise.all(pedido.items.map((it) => api.updateStatus(it.id_unico, updates)));
+      const cod = pedido.CodPedido || pedido.codPedido;
+      setPedidos((prev) => prev.map((p) => (p.CodPedido === cod || p.codPedido === cod) ? { ...p, ...updates } : p));
+      if (selectedPedido && (selectedPedido.CodPedido === cod || selectedPedido.codPedido === cod)) {
+        setSelectedPedido((prev) => ({ ...prev, ...updates }));
+      }
+    } catch (e) {
+      console.error(e);
+      alert('Error al actualizar sub-estado');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const updateComentariosPCP = async (pedido, newArray) => {
+    if (!pedido?.items?.length) return;
+    const updates = { ComentariosPCP: JSON.stringify(newArray) };
+    setSyncing(true);
+    try {
+      await Promise.all(pedido.items.map((it) => api.updateStatus(it.id_unico, updates)));
+      const cod = pedido.CodPedido || pedido.codPedido;
+      setPedidos((prev) => prev.map((p) => (p.CodPedido === cod || p.codPedido === cod) ? { ...p, ComentariosPCP: newArray } : p));
+      if (selectedPedido && (selectedPedido.CodPedido === cod || selectedPedido.codPedido === cod)) {
+        setSelectedPedido((prev) => ({ ...prev, ComentariosPCP: newArray }));
+      }
+    } catch (e) {
+      console.error(e);
+      alert('Error al guardar comentario');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const updateEnlacesPCP = async (pedido, newArray) => {
+    if (!pedido?.items?.length) return;
+    const updates = { EnlacesPCP: JSON.stringify(newArray) };
+    setSyncing(true);
+    try {
+      await Promise.all(pedido.items.map((it) => api.updateStatus(it.id_unico, updates)));
+      const cod = pedido.CodPedido || pedido.codPedido;
+      setPedidos((prev) => prev.map((p) => (p.CodPedido === cod || p.codPedido === cod) ? { ...p, EnlacesPCP: newArray } : p));
+      if (selectedPedido && (selectedPedido.CodPedido === cod || selectedPedido.codPedido === cod)) {
+        setSelectedPedido((prev) => ({ ...prev, EnlacesPCP: newArray }));
+      }
+    } catch (e) {
+      console.error(e);
+      alert('Error al guardar enlace');
     } finally {
       setSyncing(false);
     }
@@ -478,6 +550,9 @@ function App() {
               executeAction={executeAction}
               executeRollback={executeRollback}
               executeRestoreToZ001={executeRestoreToZ001}
+              updateSubEstado={updateSubEstado}
+              updateComentariosPCP={updateComentariosPCP}
+              updateEnlacesPCP={updateEnlacesPCP}
               approversByEstado={APPROVERS_BY_ESTADO}
               loading={loading}
               syncing={syncing}
