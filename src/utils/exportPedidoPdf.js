@@ -67,12 +67,13 @@ export function exportPedidoPdf(pedido) {
   doc.text(`Metros:`, 80, y);
   y += 8;
 
-  // Tabla de ítems
+  // Tabla de ítems (con Combinación C/B)
   const items = pedido.items || [];
   const tableData = items.map((it, idx) => [
     String(it.Item ?? idx + 1),
     (it.CodArticulo || it.codArticulo || '') + ' ' + (it.DesArticulo || it.desArticulo || ''),
     (it.CodColorLargo || '') + ' ' + (it.NombreColor || it.nombreColor || ''),
+    it.Combinacion || it.combinacion || '—',
     it.CodAcabado || it.codAcabado || '—',
     it.Ancho || '—',
     Number(it.Metros || 0).toLocaleString('es-PE'),
@@ -82,20 +83,21 @@ export function exportPedidoPdf(pedido) {
 
   autoTable(doc, {
     startY: y,
-    head: [['ITM', 'ARTÍCULO', 'COLOR', 'ACAB.', 'ANCH.', 'METROS', 'PRECIO', 'VALOR']],
+    head: [['ITM', 'ARTÍCULO', 'COLOR', 'C/B', 'ACAB.', 'ANCH.', 'METROS', 'PRECIO', 'VALOR']],
     body: tableData,
     theme: 'grid',
     headStyles: { fillColor: [80, 80, 80], textColor: 255, fontStyle: 'bold', fontSize: 8 },
     bodyStyles: { fontSize: 8 },
     columnStyles: {
-      0: { cellWidth: 12 },
-      1: { cellWidth: 45 },
-      2: { cellWidth: 28 },
-      3: { cellWidth: 18 },
-      4: { cellWidth: 15 },
-      5: { cellWidth: 22 },
-      6: { cellWidth: 18 },
-      7: { cellWidth: 22 }
+      0: { cellWidth: 10 },
+      1: { cellWidth: 40 },
+      2: { cellWidth: 24 },
+      3: { cellWidth: 14 },
+      4: { cellWidth: 16 },
+      5: { cellWidth: 14 },
+      6: { cellWidth: 20 },
+      7: { cellWidth: 16 },
+      8: { cellWidth: 20 }
     },
     margin: { left: 14 }
   });
@@ -153,11 +155,11 @@ export function exportPedidoPdf(pedido) {
     y += 6;
   }
   if (aprobadorZ001) {
-    doc.text(`Z001 (Textil) Aprobado por: ${aprobadorZ001}`, 14, y);
+    doc.text(`Z001 (GERENCIA DE UNIDAD TEXTIL) Aprobado por: ${aprobadorZ001}`, 14, y);
     y += 6;
   }
   if (aprobadorZ002) {
-    doc.text(`Z002 (Gerencia) Aprobado por: ${aprobadorZ002}`, 14, y);
+    doc.text(`Z002 (GERENCIA GENERAL) Aprobado por: ${aprobadorZ002}`, 14, y);
     y += 6;
   }
   if (receptorTej) {
