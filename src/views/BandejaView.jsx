@@ -10,6 +10,70 @@ import { exportPedidoPdf } from '../utils/exportPedidoPdf';
 function getTipoTelaLabel(t) { return TIPO_TELA[t] || TIPO_TELA.default; }
 function getTipoMercadoLabel(m) { return TIPO_MERCADO[m] || TIPO_MERCADO.default; }
 
+/** Timestamp para ordenar por última modificación (último evento Timeline o Fecha+Hora creación) */
+function getUltimaModificacion(p) {
+  const tl = p.timeline || p.Timeline;
+  if (Array.isArray(tl) && tl.length > 0) {
+    const last = tl[tl.length - 1];
+    const str = String(last.fecha || '').trim() + ' ' + String(last.hora || '').trim();
+    let d = new Date(str);
+    if (!isNaN(d.getTime())) return d.getTime();
+    const m = String(last.fecha || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (m) {
+      const [, dd, mm, yyyy] = m;
+      const [hh = 0, min = 0, sec = 0] = String(last.hora || '0:0:0').split(':').map((n) => parseInt(n, 10) || 0);
+      d = new Date(parseInt(yyyy, 10), parseInt(mm, 10) - 1, parseInt(dd, 10), hh, min, sec);
+      return isNaN(d.getTime()) ? 0 : d.getTime();
+    }
+  }
+  const f = p.Fecha || p.fechaProg || '';
+  const h = p.Hora || p.hora || '';
+  let d = new Date(String(f).trim() + ' ' + String(h).trim());
+  if (!isNaN(d.getTime())) return d.getTime();
+  const m = String(f).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) {
+    const [, dd, mm, yyyy] = m;
+    const [hh = 0, min = 0, sec = 0] = String(h || '0:0:0').split(':').map((n) => parseInt(n, 10) || 0);
+    d = new Date(parseInt(yyyy, 10), parseInt(mm, 10) - 1, parseInt(dd, 10), hh, min, sec);
+    return isNaN(d.getTime()) ? 0 : d.getTime();
+  }
+  return 0;
+}
+
+const SORT_OPTIONS = [
+  { value: 'ultimaModificacion-desc', label: 'Última modificación (más reciente)' },
+  { value: 'ultimaModificacion-asc', label: 'Última modificación (más antigua)' },
+  { value: 'pedido-desc', label: 'Pedido (Z→A)' },
+  { value: 'pedido-asc', label: 'Pedido (A→Z)' },
+  { value: 'cliente-asc', label: 'Cliente (A→Z)' },
+  { value: 'cliente-desc', label: 'Cliente (Z→A)' },
+  { value: 'metros-desc', label: 'Metros (mayor)' },
+  { value: 'metros-asc', label: 'Metros (menor)' },
+  { value: 'fecha-desc', label: 'Fecha pedido (más reciente)' },
+  { value: 'fecha-asc', label: 'Fecha pedido (más antigua)' }
+];
+
+function sortPedidos(list, sortBy) {
+  const [field, dir] = (sortBy || 'ultimaModificacion-desc').split('-');
+  const desc = dir === 'desc';
+  const sorted = [...list].sort((a, b) => {
+    let cmp = 0;
+    if (field === 'ultimaModificacion') {
+      cmp = getUltimaModificacion(a) - getUltimaModificacion(b);
+    } else if (field === 'pedido') {
+      cmp = String(a.CodPedido || a.codPedido || '').localeCompare(String(b.CodPedido || b.codPedido || ''));
+    } else if (field === 'cliente') {
+      cmp = String(a.NombreCliente || a.cliente || '').localeCompare(String(b.NombreCliente || b.cliente || ''));
+    } else if (field === 'metros') {
+      cmp = (a.totalMetros ?? 0) - (b.totalMetros ?? 0);
+    } else if (field === 'fecha') {
+      cmp = getUltimaModificacion(a) - getUltimaModificacion(b);
+    }
+    return desc ? -cmp : cmp;
+  });
+  return sorted;
+}
+
 function getApprovalButtonLabel(estadoFlujo, user) {
   const e = String(estadoFlujo || '').trim().toUpperCase();
   if (estadoFlujo === ESTADOS.Z003 || e === 'Z003' || e === 'PENDIENTE_Z003') {
@@ -138,6 +202,7 @@ export function BandejaView({
   const [filterTela, setFilterTela] = useState('');
   const [filterMercado, setFilterMercado] = useState('');
   const [filterEstado, setFilterEstado] = useState('');
+  const [sortBy, setSortBy] = useState('ultimaModificacion-desc');
   const [tabLista, setTabLista] = useState('miBandeja');
   const [tabDetalle, setTabDetalle] = useState('posiciones');
 
@@ -200,6 +265,8 @@ export function BandejaView({
   if (filterTela) listSource = listSource.filter((p) => (p.TipoTela || p.tipoTela) === filterTela);
   if (filterMercado) listSource = listSource.filter((p) => (p.TipoMercado || p.tipoMercado) === filterMercado);
 
+  listSource = sortPedidos(listSource, sortBy);
+
   const miBandejaCount = pedidos.filter((p) => isPendiente(p) && canApprove(p) && matchesMyArea(p)).length;
 
   return (
@@ -217,7 +284,7 @@ export function BandejaView({
               className="w-full pl-7 py-1 text-sm border border-slate-300 rounded focus:border-blue-500 outline-none bg-white"
             />
           </div>
-          <div className="flex gap-1 text-[11px]">
+          <div className="flex flex-wrap gap-1 text-[11px]">
             <select value={filterTela} onChange={(e) => setFilterTela(e.target.value)} className="flex-1 px-1.5 py-1 border border-slate-300 rounded text-slate-600 bg-white">
               <option value="">Tela</option>
               <option value="A">Tela Acabada</option>
@@ -238,6 +305,11 @@ export function BandejaView({
                 <option value={ESTADOS.Z003}>Z003</option>
               </select>
             )}
+            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="flex-1 min-w-0 px-1.5 py-1 border border-slate-300 rounded text-slate-600 bg-white" title="Ordenar lista">
+              {SORT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
           </div>
           <div className="grid grid-cols-4 gap-0.5 text-[10px] font-bold">
             <button type="button" onClick={() => setTabLista('miBandeja')} className={`py-1.5 sm:py-1 rounded transition-all touch-manipulation min-h-[40px] sm:min-h-0 ${tabLista === 'miBandeja' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`} title="Pendientes que yo puedo aprobar">

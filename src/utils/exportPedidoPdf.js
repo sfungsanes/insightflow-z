@@ -131,6 +131,24 @@ export function exportPedidoPdf(pedido) {
   }
 
   // Bloque de aprobaciones / Firmas
+  // Solo mostrar firmas que son válidas según el estado actual (rollback/admin borra las posteriores)
+  const ordenModificada = pedido.OrdenModificada || pedido.ordenModificada;
+  const estadoEfectivo = ordenModificada ? 'PENDIENTE_Z000' : (pedido.estadoFlujo || pedido.EstadoFlujo || '');
+  const estado = String(estadoEfectivo).trim().toUpperCase();
+  const esZ000 = estado === 'PENDIENTE_Z000' || estado === 'Z000';
+  const esZ001 = estado === 'PENDIENTE_Z001' || estado === 'Z001';
+  const esZ002 = estado === 'PENDIENTE_Z002' || estado === 'Z002';
+  const esZ003 = estado === 'PENDIENTE_Z003' || estado === 'Z003';
+  const esLibTej = estado === 'LIBERADO_TEJ';
+  const esLibTint = estado === 'LIBERADO_TINT';
+  const esLib = estado === 'LIBERADO';
+
+  const mostrarZ000 = !esZ000;
+  const mostrarZ001 = !esZ000 && !esZ001;
+  const mostrarZ002 = !esZ000 && !esZ001 && !esZ002;
+  const mostrarReceptorTej = esLibTej || esLibTint || esLib;
+  const mostrarReceptorTint = esLibTint || esLib;
+
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.3);
   doc.line(14, y, pageW - 14, y);
@@ -140,12 +158,12 @@ export function exportPedidoPdf(pedido) {
   doc.text('Aprobaciones y liberaciones', 14, y);
   y += 8;
 
-  const aprobadorZ000 = pedido.Aprobador_Z000 || pedido.aprobador_Z000 || '';
-  const aprobadorZ001 = pedido.Aprobador_Z001 || pedido.aprobador_Z001 || '';
-  const aprobadorZ002 = pedido.Aprobador_Z002 || pedido.aprobador_Z002 || '';
-  const receptorTej = pedido.Receptor_Z003_Tej || pedido.receptor_Z003_Tej || '';
-  const receptorTint = pedido.Receptor_Z003_Tint || pedido.receptor_Z003_Tint || '';
-  const receptorZ003 = pedido.Receptor_Z003 || pedido.receptor_Z003 || '';
+  const aprobadorZ000 = mostrarZ000 ? (pedido.Aprobador_Z000 || pedido.aprobador_Z000 || '') : '';
+  const aprobadorZ001 = mostrarZ001 ? (pedido.Aprobador_Z001 || pedido.aprobador_Z001 || '') : '';
+  const aprobadorZ002 = mostrarZ002 ? (pedido.Aprobador_Z002 || pedido.aprobador_Z002 || '') : '';
+  const receptorTej = mostrarReceptorTej ? (pedido.Receptor_Z003_Tej || pedido.receptor_Z003_Tej || '') : '';
+  const receptorTint = mostrarReceptorTint ? (pedido.Receptor_Z003_Tint || pedido.receptor_Z003_Tint || '') : '';
+  const receptorZ003 = esLib ? (pedido.Receptor_Z003 || pedido.receptor_Z003 || '') : '';
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
@@ -175,7 +193,7 @@ export function exportPedidoPdf(pedido) {
     y += 6;
   }
   if (!aprobadorZ000 && !aprobadorZ001 && !aprobadorZ002 && !receptorTej && !receptorTint && !receptorZ003) {
-    doc.text('Sin aprobaciones registradas aún.', 14, y);
+    doc.text(esZ000 ? 'Pendiente de aprobación (estado Z000).' : 'Sin aprobaciones registradas aún.', 14, y);
   }
 
   doc.save(`Pedido_${cod.replace(/\//g, '-')}.pdf`);
