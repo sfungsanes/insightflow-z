@@ -4,7 +4,7 @@ import {
   List, Settings, Download, Calendar, ArrowLeft, MessageSquare, Link2
 } from 'lucide-react';
 import { Badge } from '../components';
-import { ESTADOS, TIPO_TELA, TIPO_MERCADO, DESTINO_AREA, DESTINO_LABELS, TIPO_PEDIDO_PCP, SUB_ESTADOS, TIPO_ENLACE_PCP } from '../config/constants';
+import { ESTADOS, ESTADO_LABELS, TIPO_TELA, TIPO_MERCADO, DESTINO_AREA, DESTINO_LABELS, TIPO_PEDIDO_PCP, SUB_ESTADOS, TIPO_ENLACE_PCP } from '../config/constants';
 import { exportPedidoPdf } from '../utils/exportPedidoPdf';
 
 function getTipoTelaLabel(t) { return TIPO_TELA[t] || TIPO_TELA.default; }
@@ -118,6 +118,8 @@ export function BandejaView({
   updateSubEstado,
   updateComentariosPCP,
   updateEnlacesPCP,
+  updateDestinoArea,
+  executeSetStatus,
   approversByEstado = {},
   loading,
   syncing,
@@ -157,9 +159,21 @@ export function BandejaView({
     const e = p.estadoFlujo || p.EstadoFlujo;
     return e === ESTADOS.RECHAZADO || e === ESTADOS.LIBERADO || e === ESTADOS.LIBERADO_TEJ || e === ESTADOS.LIBERADO_TINT;
   };
+  // Para TEJ/TINT: en Mi Bandeja solo ver pedidos destinados a su área (o Ambos). Sin asignar no se muestran.
+  const matchesMyArea = (p) => {
+    const dest = (p?.DestinoArea || p?.destinoArea || '').toUpperCase();
+    if (user?.liberacionTipo === 'TEJ') return dest === DESTINO_AREA.TEJ || dest === DESTINO_AREA.AMBOS;
+    if (user?.liberacionTipo === 'TINT') return dest === DESTINO_AREA.TINT || dest === DESTINO_AREA.AMBOS;
+    return true;
+  };
+  const getDestinoLabel = (p) => {
+    const d = p?.DestinoArea || p?.destinoArea || '';
+    if (!d) return 'Sin asignar';
+    return DESTINO_LABELS[d.toUpperCase()] || d;
+  };
 
   let listSource = [];
-  if (tabLista === 'miBandeja') listSource = pedidos.filter((p) => isPendiente(p) && canApprove(p));
+  if (tabLista === 'miBandeja') listSource = pedidos.filter((p) => isPendiente(p) && canApprove(p) && matchesMyArea(p));
   else if (tabLista === 'pendienteTodos') listSource = pedidos.filter(isPendiente);
   else if (tabLista === 'aprobadosPorMi') listSource = pedidos.filter(canRollback);
   else listSource = pedidos.filter(isHistorico);
@@ -168,15 +182,25 @@ export function BandejaView({
     listSource = listSource.filter((p) => estadoEfectivo(p) === filterEstado);
   }
   if (search.trim()) {
-    const q = search.toLowerCase();
-    listSource = listSource.filter(
-      (p) => (cod(p) || '').toLowerCase().includes(q) || (p.NombreCliente || p.cliente || '').toLowerCase().includes(q)
-    );
+    const q = search.trim().toLowerCase();
+    listSource = listSource.filter((p) => {
+      const codPedido = (cod(p) || '').toLowerCase();
+      const cliente = (p.NombreCliente || p.cliente || '').toLowerCase();
+      const matchOrden = codPedido.includes(q);
+      const matchCliente = cliente.includes(q);
+      const matchArticulo = (p.items || []).some(
+        (it) =>
+          (it.CodArticulo || it.codArticulo || '').toLowerCase().includes(q) ||
+          (it.DesArticulo || it.desArticulo || '').toLowerCase().includes(q) ||
+          (it.NombreColor || it.nombreColor || '').toLowerCase().includes(q)
+      );
+      return matchOrden || matchCliente || matchArticulo;
+    });
   }
   if (filterTela) listSource = listSource.filter((p) => (p.TipoTela || p.tipoTela) === filterTela);
   if (filterMercado) listSource = listSource.filter((p) => (p.TipoMercado || p.tipoMercado) === filterMercado);
 
-  const miBandejaCount = pedidos.filter((p) => isPendiente(p) && canApprove(p)).length;
+  const miBandejaCount = pedidos.filter((p) => isPendiente(p) && canApprove(p) && matchesMyArea(p)).length;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 h-[calc(100vh-140px)] md:h-[calc(100vh-160px)] min-h-[400px] lg:min-h-[520px]">
@@ -189,7 +213,7 @@ export function BandejaView({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar pedido, cliente..."
+              placeholder="Buscar por orden, cliente o artículo..."
               className="w-full pl-7 py-1 text-sm border border-slate-300 rounded focus:border-blue-500 outline-none bg-white"
             />
           </div>
@@ -245,12 +269,15 @@ export function BandejaView({
                   <Badge status={estadoEfectivo(p)} label={p.ordenModificada ? 'Z000 Modificada' : undefined} />
                 </div>
                 <p className="text-[11px] text-slate-600 truncate leading-tight">{p.NombreCliente || p.cliente || '—'}</p>
-                <div className="flex justify-between items-center gap-1 mt-0.5">
+                <div className="flex items-center gap-1 mt-0.5 flex-wrap">
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded ${(p.DestinoArea || p.destinoArea) ? 'bg-slate-100 text-slate-600' : 'bg-amber-100 text-amber-800'}`} title="Destino del pedido">
+                    Para: {getDestinoLabel(p)}
+                  </span>
                   <div className="flex gap-0.5 shrink-0">
                     <Badge variant="blue" label={getTipoTelaLabel(p.TipoTela || p.tipoTela).split(' ')[0]} />
                     <Badge variant="green" label={getTipoMercadoLabel(p.TipoMercado || p.tipoMercado)[0]} />
                   </div>
-                  <span className="font-bold text-blue-700 text-[11px]">{(p.totalMetros ?? p.metros ?? 0).toLocaleString()} m</span>
+                  <span className="font-bold text-blue-700 text-[11px] ml-auto">{(p.totalMetros ?? p.metros ?? 0).toLocaleString()} m</span>
                 </div>
               </div>
             );
@@ -285,10 +312,25 @@ export function BandejaView({
                     <Badge status={estadoEfectivo(selectedPedido)} label={selectedPedido.ordenModificada ? 'Z000 - Viene de modificación' : undefined} />
                     <Badge variant="blue" label={getTipoTelaLabel(selectedPedido.TipoTela || selectedPedido.tipoTela).split(' ')[0]} />
                     <Badge variant="green" label={getTipoMercadoLabel(selectedPedido.TipoMercado || selectedPedido.tipoMercado)} />
-                    {(selectedPedido.DestinoArea || selectedPedido.destinoArea) && (
-                      <span className="text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
-                        Para: {DESTINO_LABELS[(selectedPedido.DestinoArea || selectedPedido.destinoArea).toUpperCase()] || (selectedPedido.DestinoArea || selectedPedido.destinoArea)}
-                      </span>
+                    <span className={`text-xs px-2 py-0.5 rounded ${(selectedPedido.DestinoArea || selectedPedido.destinoArea) ? 'text-slate-600 bg-slate-100' : 'text-amber-800 bg-amber-100'}`}>
+                      Para: {getDestinoLabel(selectedPedido)}
+                    </span>
+                    {(user?.role === 'PCP' || user?.role === 'ADMIN') && updateDestinoArea && (
+                      <select
+                        value={(selectedPedido.DestinoArea || selectedPedido.destinoArea) || ''}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (v) updateDestinoArea(selectedPedido, v);
+                        }}
+                        disabled={syncing}
+                        className="text-[10px] border border-slate-300 rounded px-1.5 py-0.5 bg-white disabled:opacity-60"
+                        title="Editar destino del pedido"
+                      >
+                        <option value="">— Editar —</option>
+                        {Object.entries(DESTINO_LABELS).map(([k, label]) => (
+                          <option key={k} value={k}>{label}</option>
+                        ))}
+                      </select>
                     )}
                     {(selectedPedido.TipoPedidoPCP || selectedPedido.tipoPedidoPCP) && (
                       <span className="text-xs text-amber-700 bg-amber-100 px-2 py-0.5 rounded truncate max-w-[180px]" title={selectedPedido.TipoPedidoPCP || selectedPedido.tipoPedidoPCP}>
@@ -744,7 +786,27 @@ export function BandejaView({
                   </button>
                 )}
                 {user.role === 'ADMIN' && (
-                  <button onClick={() => { const m = prompt('Motivo Override:'); if (m) executeAction('override', m); }} className="text-xs font-bold text-red-500 hover:text-red-700">Override</button>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-medium text-slate-500">Admin:</span>
+                    <select
+                      className="text-xs border border-slate-300 rounded px-2 py-1.5 bg-white font-medium text-slate-700"
+                      value=""
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        e.target.value = '';
+                        if (!v || !executeSetStatus) return;
+                        const motivo = prompt('Motivo (opcional):');
+                        if (motivo !== null) executeSetStatus(selectedPedido, v, motivo || '');
+                      }}
+                      disabled={loading || syncing}
+                    >
+                      <option value="">Establecer estado…</option>
+                      {Object.entries(ESTADOS).filter(([, val]) => val !== ESTADOS.ELIMINADO_ERP).map(([key, val]) => (
+                        <option key={val} value={val}>{ESTADO_LABELS[val] || key}</option>
+                      ))}
+                    </select>
+                    <button type="button" onClick={() => { const m = prompt('Motivo Override (volver a Z000):'); if (m) executeAction('override', m); }} className="text-xs font-bold text-red-500 hover:text-red-700" disabled={loading}>Override Z000</button>
+                  </div>
                 )}
               </div>
             </div>

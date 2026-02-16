@@ -198,6 +198,39 @@ function App() {
     }
   };
 
+  /** Solo ADMIN: establecer el pedido en el estado que se desee (sin seguir el flujo normal). */
+  const executeSetStatus = async (pedido, targetStatus, motivo = '') => {
+    if (!pedido?.items?.length || user?.role !== 'ADMIN') return;
+    const updates = {
+      EstadoFlujo: targetStatus,
+      AdminSetStatusUser: user.name,
+      AdminSetStatusMotivo: motivo || ''
+    };
+    const currentTimeline = pedido.timeline && Array.isArray(pedido.timeline) ? pedido.timeline : [];
+    const logText = motivo
+      ? `⚠️ ADMIN estableció estado a ${targetStatus} (${user.name}): ${motivo}`
+      : `⚠️ ADMIN estableció estado a ${targetStatus} (${user.name})`;
+    updates.Timeline = [...currentTimeline, { fecha: new Date().toLocaleDateString(), hora: new Date().toLocaleTimeString(), user: user.name, accion: logText, comment: motivo }];
+    setLoading(true);
+    setSyncing(true);
+    const cod = pedido.CodPedido || pedido.codPedido;
+    const pedidosAnteriores = pedidos;
+    const updatedGroup = { ...pedido, estadoFlujo: targetStatus, EstadoFlujo: targetStatus, timeline: updates.Timeline, Timeline: updates.Timeline, ...updates };
+    setPedidos((prev) => prev.map((p) => (p.CodPedido === cod || p.codPedido === cod) ? updatedGroup : p));
+    setSelectedPedido(null);
+    setLoading(false);
+    try {
+      await Promise.all(pedido.items.map((it) => api.updateStatus(it.id_unico, updates)));
+      alert('✅ Estado actualizado por Admin (sincronizando en segundo plano).');
+    } catch (e) {
+      console.error(e);
+      setPedidos(pedidosAnteriores);
+      alert('Error al sincronizar. Se revirtió el cambio.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   const updateSubEstado = async (pedido, area, value) => {
     if (!pedido?.items?.length) return;
     const updates = area === 'TEJ' ? { SubEstadoTej: value } : { SubEstadoTint: value };
@@ -250,6 +283,26 @@ function App() {
     } catch (e) {
       console.error(e);
       alert('Error al guardar enlace');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const updateDestinoArea = async (pedido, destinoArea, tipoPedido) => {
+    if (!pedido?.items?.length) return;
+    const updates = { DestinoArea: destinoArea };
+    if (tipoPedido !== undefined) updates.TipoPedidoPCP = tipoPedido;
+    setSyncing(true);
+    try {
+      await Promise.all(pedido.items.map((it) => api.updateStatus(it.id_unico, updates)));
+      const cod = pedido.CodPedido || pedido.codPedido;
+      setPedidos((prev) => prev.map((p) => (p.CodPedido === cod || p.codPedido === cod) ? { ...p, ...updates } : p));
+      if (selectedPedido && (selectedPedido.CodPedido === cod || selectedPedido.codPedido === cod)) {
+        setSelectedPedido((prev) => ({ ...prev, ...updates }));
+      }
+    } catch (e) {
+      console.error(e);
+      alert('Error al guardar destino');
     } finally {
       setSyncing(false);
     }
@@ -555,6 +608,8 @@ function App() {
               updateSubEstado={updateSubEstado}
               updateComentariosPCP={updateComentariosPCP}
               updateEnlacesPCP={updateEnlacesPCP}
+              updateDestinoArea={updateDestinoArea}
+              executeSetStatus={executeSetStatus}
               approversByEstado={APPROVERS_BY_ESTADO}
               loading={loading}
               syncing={syncing}
