@@ -66,6 +66,7 @@ export const USERS = {
   'sol.fung': { name: 'Sol Fung', role: 'PCP', code: 'Z004', avatar: 'SF' },
   'jose.vives': { name: 'Jose Vives', role: 'PCP', code: 'Z005', avatar: 'JV' },
   'renzo.valdivia': { name: 'Renzo Valdivia', role: 'PCP', code: 'Z003', avatar: 'RV' },
+  'pedro.cornelio': { name: 'Pedro Cornelio', role: 'PCP', code: 'Z006', avatar: 'PC' },
   'gustavo.gomez': { name: 'Gustavo Gomez', role: 'GERENCIA_TEXTIL', code: 'Z001', avatar: 'GG' },
   'manuel.bello': { name: 'Manuel Bello', role: 'GERENCIA_GRAL', code: 'Z002', avatar: 'MB' },
   'jose.davila': { name: 'José Dávila', role: 'PLANTA', code: 'PL01', avatar: 'JD', liberacionTipo: 'TEJ' },
@@ -73,14 +74,15 @@ export const USERS = {
   'admin': { name: 'Super Admin', role: 'ADMIN', code: 'ADM', avatar: 'AD' }
 };
 
-export const USERS_VER_TODOS = ['sol.fung', 'jose.vives', 'renzo.valdivia'];
+export const USERS_VER_TODOS = ['sol.fung', 'jose.vives', 'renzo.valdivia', 'pedro.cornelio'];
 
 /** Para Admin: usuarios que pueden aprobar en cada nivel (delegación cuando están de vacaciones) */
 export const APPROVERS_BY_ESTADO = {
   [ESTADOS.Z000]: [
     { name: 'Sol Fung', label: 'Sol Fung (PCP)' },
     { name: 'Jose Vives', label: 'Jose Vives (PCP)' },
-    { name: 'Renzo Valdivia', label: 'Renzo Valdivia (PCP)' }
+    { name: 'Renzo Valdivia', label: 'Renzo Valdivia (PCP)' },
+    { name: 'Pedro Cornelio', label: 'Pedro Cornelio (PCP)' }
   ],
   [ESTADOS.Z001]: [
     { name: 'Gustavo Gomez', label: 'Gustavo Gomez (Gerencia Textil)' }
