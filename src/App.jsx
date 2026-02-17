@@ -209,6 +209,11 @@ function App() {
       AdminSetStatusUser: user.name,
       AdminSetStatusMotivo: motivo || ''
     };
+    // Si el admin mueve fuera de Z000, limpiar OrdenModificada para que la UI muestre el nuevo estado
+    if (targetStatus && !esZ000(targetStatus)) {
+      updates.OrdenModificada = false;
+      updates.ordenModificada = false;
+    }
     const currentTimeline = pedido.timeline && Array.isArray(pedido.timeline) ? pedido.timeline : [];
     const logText = motivo
       ? `⚠️ ADMIN estableció estado a ${targetStatus} (${user.name}): ${motivo}`
