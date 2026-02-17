@@ -142,6 +142,9 @@ function App() {
         updates.Aprobador_Z000 = approverName;
         updates.DestinoArea = pcpOptions?.destinoArea || DESTINO_AREA.AMBOS;
         if (pcpOptions?.tipoPedido) updates.TipoPedidoPCP = pcpOptions.tipoPedido;
+        // Crucial: al aprobar Z000→Z001 el backend limpia OrdenModificada; actualizar UI local
+        updates.OrdenModificada = false;
+        updates.ordenModificada = false;
         const destLabel = pcpOptions?.destinoArea === DESTINO_AREA.TEJ ? 'Tejeduría' : pcpOptions?.destinoArea === DESTINO_AREA.TINT ? 'Tintorería' : 'Ambos';
         logText = `Pre-Aprobado PCP (Z000) → Para ${destLabel}`;
       }
