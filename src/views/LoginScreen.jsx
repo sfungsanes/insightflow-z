@@ -1,5 +1,4 @@
 import React from 'react';
-import { Database } from 'lucide-react';
 
 export function LoginScreen({ loginUser, setLoginUser, loginPass, setLoginPass, loginError, handleLogin }) {
   return (
@@ -19,7 +18,7 @@ export function LoginScreen({ loginUser, setLoginUser, loginPass, setLoginPass, 
             <input type="password" value={loginPass} onChange={e => setLoginPass(e.target.value)} className="w-full p-3.5 min-h-[48px] border rounded-xl bg-slate-50 outline-none focus:ring-2 focus:ring-blue-500 touch-manipulation" placeholder="••••••••" autoComplete="current-password" />
           </div>
           {loginError && <div className="text-red-500 text-sm font-bold bg-red-50 p-3 rounded-lg">{loginError}</div>}
-          <button type="submit" className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 min-h-[52px] rounded-xl flex justify-center items-center gap-2 touch-manipulation active:scale-[0.98]">Ingresar al Sistema</button>
+          <button type="submit" className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 min-h-[52px] rounded-xl flex justify-center items-center gap-2 touch-manipulation">Ingresar al Sistema</button>
         </form>
       </div>
     </div>

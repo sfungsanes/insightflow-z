@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import {
   LayoutDashboard, CheckSquare, Calendar, GitFork, MessageSquare, LogOut,
-  Database, RefreshCw, Loader2, Menu, X
+  Database, RefreshCw, Loader2, Menu, X, Zap, BarChart3, Factory
 } from 'lucide-react';
 
+import { Sidebar, SidebarBody } from './components/ui/Sidebar';
 import { USERS, ROLES, ESTADOS, APPROVERS_BY_ESTADO, DESTINO_AREA } from './config/constants';
 import { api } from './config/api';
 import { groupByCodPedido } from './utils/groupPedidos';
@@ -11,10 +12,13 @@ import {
   LoginScreen,
   DashboardView,
   BandejaView,
+  VistaRapidaView,
+  PlantaView,
   PlanView,
   CascadeView,
   AgendaView
 } from './views';
+const ReporteSemanalView = lazy(() => import('./views/ReporteSemanalView').then((m) => ({ default: m.ReporteSemanalView })));
 
 function App() {
   const [user, setUser] = useState(null);
@@ -29,7 +33,7 @@ function App() {
   const [loginUser, setLoginUser] = useState('');
   const [loginPass, setLoginPass] = useState('');
   const [loginError, setLoginError] = useState('');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const loadData = async () => {
     setRefreshing(true);
@@ -62,8 +66,14 @@ function App() {
     }
   };
 
-  // Estado efectivo: órdenes modificadas se tratan como Z000 para que Sol las re-apruebe (backend v5.0)
-  const estado = (p) => (p && p.ordenModificada) ? ESTADOS.Z000 : (p?.estadoFlujo || p?.EstadoFlujo);
+  // Estado efectivo: AlertaCambio (GestionStatus) u OrdenModificada (legacy) → Z000. v5.12: PendienteTinto + LIBERADO_TEJ → LISTO_PARA_TINTO
+  const estado = (p) => {
+    if (!p) return undefined;
+    if (p.AlertaCambio || p.ordenModificada) return ESTADOS.Z000;
+    const pendienteTinto = p.PendienteTinto === true || String(p.PendienteTinto || '').toUpperCase() === 'TRUE';
+    if (pendienteTinto && (p.EstadoFlujo || p.estadoFlujo) === 'LIBERADO_TEJ') return 'LISTO_PARA_TINTO';
+    return p?.estadoFlujo || p?.EstadoFlujo;
+  };
   // Backend puede enviar "Z000" o "PENDIENTE_Z000"; normalizar para comparaciones
   const esZ000 = (est) => { const s = String(est || '').trim().toUpperCase(); return s === 'PENDIENTE_Z000' || s === 'Z000'; };
 
@@ -80,6 +90,8 @@ function App() {
       const destino = (pedido?.DestinoArea || pedido?.destinoArea || '').toUpperCase();
       const puedeTej = destino === '' || destino === DESTINO_AREA.TEJ || destino === DESTINO_AREA.AMBOS;
       const puedeTint = destino === '' || destino === DESTINO_AREA.TINT || destino === DESTINO_AREA.AMBOS;
+      // v5.12 — Tintorería puede aprobar (confirmar recepción) cuando está LISTO_PARA_TINTO
+      if (est === 'LISTO_PARA_TINTO' && user.liberacionTipo === 'TINT') return true;
       if (est === ESTADOS.Z003) {
         if (user.liberacionTipo === 'TEJ' && puedeTej) return true;
         if (user.liberacionTipo === 'TINT' && puedeTint) return true;
@@ -142,9 +154,10 @@ function App() {
         updates.Aprobador_Z000 = approverName;
         updates.DestinoArea = pcpOptions?.destinoArea || DESTINO_AREA.AMBOS;
         if (pcpOptions?.tipoPedido) updates.TipoPedidoPCP = pcpOptions.tipoPedido;
-        // Crucial: al aprobar Z000→Z001 el backend limpia OrdenModificada; actualizar UI local
+        // Crucial: al aprobar Z000→Z001 el backend limpia banderas; actualizar UI local
         updates.OrdenModificada = false;
         updates.ordenModificada = false;
+        updates.AlertaCambio = false;
         const destLabel = pcpOptions?.destinoArea === DESTINO_AREA.TEJ ? 'Tejeduría' : pcpOptions?.destinoArea === DESTINO_AREA.TINT ? 'Tintorería' : 'Ambos';
         logText = `Pre-Aprobado PCP (Z000) → Para ${destLabel}`;
       }
@@ -155,7 +168,7 @@ function App() {
         else if (effectiveLiberacionTipo === 'TINT') { nextStatus = ESTADOS.LIBERADO_TINT; updates.Receptor_Z003_Tint = approverName; logText = 'Liberado Tintorería (LIB TINT)'; }
         else { nextStatus = ESTADOS.LIBERADO; updates.Receptor_Z003 = approverName; logText = 'Recepcionado Planta (Z003)'; }
       }
-      else if (nextStatus === ESTADOS.LIBERADO_TEJ && effectiveLiberacionTipo === 'TINT') {
+      else if ((nextStatus === ESTADOS.LIBERADO_TEJ || nextStatus === 'LISTO_PARA_TINTO') && effectiveLiberacionTipo === 'TINT') {
         nextStatus = ESTADOS.LIBERADO_TINT;
         updates.Receptor_Z003_Tint = approverName;
         logText = 'Liberado Tintorería (LIB TINT)';
@@ -209,10 +222,11 @@ function App() {
       AdminSetStatusUser: user.name,
       AdminSetStatusMotivo: motivo || ''
     };
-    // Si el admin mueve fuera de Z000, limpiar OrdenModificada para que la UI muestre el nuevo estado
+    // Si el admin mueve fuera de Z000, limpiar banderas para que la UI muestre el nuevo estado
     if (targetStatus && !esZ000(targetStatus)) {
       updates.OrdenModificada = false;
       updates.ordenModificada = false;
+      updates.AlertaCambio = false;
     }
     const currentTimeline = pedido.timeline && Array.isArray(pedido.timeline) ? pedido.timeline : [];
     const logText = motivo
@@ -255,6 +269,36 @@ function App() {
       alert('Error al actualizar sub-estado');
     } finally {
       setSyncing(false);
+    }
+  };
+
+  const updateSubEstadoPlanta = async (id_unico, area, nuevoSubEstado, usuario) => {
+    setLoading(true);
+    try {
+      const res = await api.updateSubEstado(id_unico, area, nuevoSubEstado, usuario);
+      if (res?.success) await loadData();
+      return res;
+    } catch (e) {
+      console.error(e);
+      alert('Error al avanzar sub-estado');
+      return { success: false };
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const rollbackSubEstadoPlanta = async (id_unico, area, motivo, usuario) => {
+    setLoading(true);
+    try {
+      const res = await api.rollbackSubEstado(id_unico, area, motivo, usuario);
+      if (res?.success) await loadData();
+      return res;
+    } catch (e) {
+      console.error(e);
+      alert('Error al revertir sub-estado');
+      return { success: false };
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -482,9 +526,14 @@ function App() {
     libHoy: pedidos.filter(isLiberado).length
   };
 
+  const canSeePlanta = user && (user.role === 'PCP' || user.role === 'ADMIN' || (user.role === 'PLANTA' && (user.liberacionTipo === 'TEJ' || user.liberacionTipo === 'TINT')));
+
   const navItems = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'vistaRapida', label: 'Vista rápida', icon: Zap },
   { id: 'bandeja', label: 'Bandeja', icon: CheckSquare, badge: pendingCount },
+  ...(canSeePlanta ? [{ id: 'planta', label: '⚡ Planta', icon: Factory }] : []),
+  { id: 'reporteSemanal', label: 'Reporte semanal', icon: BarChart3 },
   { id: 'plan', label: 'Plan', icon: Calendar },
   { id: 'cascade', label: 'Cascada', icon: GitFork },
   { id: 'agenda', label: 'Agenda', icon: MessageSquare }
@@ -492,69 +541,46 @@ function App() {
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-800 flex font-sans pb-safe">
-      {/* Sidebar desktop */}
-      <aside className="w-64 bg-slate-900 text-slate-300 flex-col hidden md:flex shadow-xl z-20 flex-shrink-0">
-        <div className="p-6 border-b border-slate-800">
-          <h2 className="text-xl font-bold text-white flex items-center gap-2"><Database className="text-blue-500" /> InsightFlow Z</h2>
-          <div className="mt-4 flex items-center gap-3 bg-slate-800 p-3 rounded-lg">
-            <div className={`w-8 h-8 rounded-full ${roleInfo.color} flex items-center justify-center text-white font-bold text-xs`}>{user.avatar}</div>
-            <div className="overflow-hidden">
-              <p className="text-sm font-bold text-white truncate">{user.name}</p>
-              <p className="text-[10px] uppercase tracking-wider text-slate-400 truncate">{roleInfo.label}</p>
-            </div>
-          </div>
-        </div>
-        <nav className="flex-1 p-4 space-y-2">
-          {navItems.map(({ id, label, icon: Icon, badge }) => (
-            <button key={id} onClick={() => setView(id)} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${view === id ? 'bg-blue-600 text-white' : 'hover:bg-slate-800'}`}>
-              <Icon size={18} /> {label}
-              {badge > 0 && <span className="ml-auto bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">{badge}</span>}
-            </button>
-          ))}
-        </nav>
-        <div className="p-4 border-t border-slate-800">
-          <button onClick={() => setUser(null)} className="w-full flex items-center gap-2 text-slate-400 hover:text-white px-4 py-2"><LogOut size={16} /> Cerrar Sesión</button>
-        </div>
-      </aside>
-
-      {/* Mobile menu overlay */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-40 md:hidden" onClick={() => setMobileMenuOpen(false)}>
-          <div className="absolute inset-0 bg-black/50" />
-          <aside className="absolute left-0 top-0 bottom-0 w-72 bg-slate-900 text-slate-300 shadow-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
-            <div className="p-4 flex justify-between items-center border-b border-slate-800">
-              <h2 className="font-bold text-white flex items-center gap-2"><Database className="text-blue-500" /> InsightFlow Z</h2>
-              <button onClick={() => setMobileMenuOpen(false)} className="p-2 text-slate-400 hover:text-white"><X size={24} /></button>
-            </div>
-            <div className="p-4 flex items-center gap-3 bg-slate-800 rounded-lg mx-4 mt-4">
-              <div className={`w-10 h-10 rounded-full ${roleInfo.color} flex items-center justify-center text-white font-bold text-sm`}>{user.avatar}</div>
-              <div>
-                <p className="font-bold text-white">{user.name}</p>
-                <p className="text-xs text-slate-400">{roleInfo.label}</p>
+      <Sidebar open={sidebarOpen} setOpen={setSidebarOpen}>
+        <SidebarBody className="justify-between gap-6 text-slate-300">
+          <div className="flex flex-col flex-1 overflow-y-auto overflow-x-hidden">
+            <div className="p-4 border-b border-slate-800">
+              <h2 className="text-xl font-bold text-white flex items-center gap-2"><Database className="text-blue-500" /> InsightFlow Z</h2>
+              <div className="mt-4 flex items-center gap-3 bg-slate-800 p-3 rounded-lg">
+                <div className={`w-8 h-8 rounded-full ${roleInfo.color} flex items-center justify-center text-white font-bold text-xs flex-shrink-0`}>{user.avatar}</div>
+                <div className="overflow-hidden min-w-0">
+                  <p className="text-sm font-bold text-white truncate">{user.name}</p>
+                  <p className="text-[10px] uppercase tracking-wider text-slate-400 truncate">{roleInfo.label}</p>
+                </div>
               </div>
             </div>
             <nav className="flex-1 p-4 space-y-1">
               {navItems.map(({ id, label, icon: Icon, badge }) => (
-                <button key={id} onClick={() => { setView(id); setMobileMenuOpen(false); }} className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-lg transition-colors text-left ${view === id ? 'bg-blue-600 text-white' : 'hover:bg-slate-800'}`}>
-                  <Icon size={20} /> <span>{label}</span>
-                  {badge > 0 && <span className="ml-auto bg-red-500 text-white text-xs px-2 py-0.5 rounded-full font-bold">{badge}</span>}
+                <button
+                  key={id}
+                  onClick={() => { setView(id); setSidebarOpen(false); }}
+                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${view === id ? 'bg-blue-600 text-white' : 'hover:bg-slate-800 text-slate-300'}`}
+                >
+                  <Icon size={18} className="flex-shrink-0" />
+                  <span className="truncate">{label}</span>
+                  {badge > 0 && <span className="ml-auto bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">{badge}</span>}
                 </button>
               ))}
             </nav>
             <div className="p-4 border-t border-slate-800">
-              <button onClick={() => setUser(null)} className="w-full flex items-center gap-2 text-slate-400 hover:text-white px-4 py-3 text-left"><LogOut size={18} /> Cerrar Sesión</button>
+              <button onClick={() => setUser(null)} className="w-full flex items-center gap-2 text-slate-400 hover:text-white px-4 py-2"><LogOut size={16} /> Cerrar Sesión</button>
             </div>
-          </aside>
-        </div>
-      )}
+          </div>
+        </SidebarBody>
+      </Sidebar>
 
       <main className="flex-1 overflow-y-auto min-h-screen relative bg-slate-50 pb-20 md:pb-0">
         <header className="bg-white border-b border-slate-200 p-3 md:p-4 sticky top-0 z-10 flex justify-between items-center shadow-sm gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <button onClick={() => setMobileMenuOpen(true)} className="md:hidden p-2 -ml-2 rounded-lg hover:bg-slate-100 flex-shrink-0" aria-label="Menú">
+            <button onClick={() => setSidebarOpen(true)} className="md:hidden p-2 -ml-2 rounded-lg hover:bg-slate-100 flex-shrink-0" aria-label="Menú">
               <Menu size={24} className="text-slate-700" />
             </button>
-            <h1 className="text-base md:text-xl font-bold uppercase tracking-tight text-slate-800 truncate">{view}</h1>
+            <h1 className="text-base md:text-xl font-bold uppercase tracking-tight text-slate-800 truncate">{navItems.find((n) => n.id === view)?.label ?? view}</h1>
           </div>
           <div className="flex items-center gap-2 md:gap-3 flex-shrink-0">
             {(refreshing || loading || syncing) ? (
@@ -600,7 +626,20 @@ function App() {
         )}
 
         <div className="p-3 md:p-6 max-w-7xl mx-auto">
-          {view === 'dashboard' && <DashboardView user={user} roleInfo={roleInfo} pedidos={pedidos} />}
+          {view === 'dashboard' && (
+            <DashboardView user={user} roleInfo={roleInfo} pedidos={pedidos} />
+          )}
+          {view === 'vistaRapida' && (
+            <VistaRapidaView
+              pedidos={pedidos}
+              user={user}
+              selectedPedido={selectedPedido}
+              setSelectedPedido={setSelectedPedido}
+              onOpenBandeja={() => setView('bandeja')}
+              canApprove={canApprove}
+              canRollback={canRollback}
+            />
+          )}
           {view === 'bandeja' && (
             <BandejaView
               pedidos={pedidos}
@@ -614,6 +653,9 @@ function App() {
               executeRollback={executeRollback}
               executeRestoreToZ001={executeRestoreToZ001}
               updateSubEstado={updateSubEstado}
+              updateSubEstadoPlanta={updateSubEstadoPlanta}
+              rollbackSubEstadoPlanta={rollbackSubEstadoPlanta}
+              loadData={loadData}
               updateComentariosPCP={updateComentariosPCP}
               updateEnlacesPCP={updateEnlacesPCP}
               updateDestinoArea={updateDestinoArea}
@@ -623,6 +665,25 @@ function App() {
               syncing={syncing}
               refreshing={refreshing}
             />
+          )}
+          {view === 'planta' && canSeePlanta && (
+            <PlantaView
+              pedidos={pedidos}
+              user={user}
+              selectedPedido={selectedPedido}
+              setSelectedPedido={setSelectedPedido}
+              updateSubEstado={updateSubEstadoPlanta}
+              rollbackSubEstado={rollbackSubEstadoPlanta}
+              loadData={loadData}
+              loading={loading}
+              syncing={syncing}
+              refreshing={refreshing}
+            />
+          )}
+          {view === 'reporteSemanal' && (
+            <Suspense fallback={<div className="flex items-center justify-center py-12"><Loader2 className="animate-spin text-blue-600" size={32} /></div>}>
+              <ReporteSemanalView pedidos={pedidos} />
+            </Suspense>
           )}
           {view === 'plan' && <PlanView planData={planData} />}
           {view === 'cascade' && <CascadeView buildTree={buildTree} />}

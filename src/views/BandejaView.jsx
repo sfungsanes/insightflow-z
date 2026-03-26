@@ -1,11 +1,24 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Search, Clock, CheckCircle, XCircle, Loader2, Lock, FileText, Undo2,
   List, Settings, Download, Calendar, ArrowLeft, MessageSquare, Link2
 } from 'lucide-react';
 import { Badge } from '../components';
+import {
+  ProgressBar,
+  RevertirModal,
+  SUB_ESTADOS_TEJ,
+  SUB_ESTADOS_TINT,
+  LABELS_TEJ,
+  LABELS_TINT,
+  COLOR_TEJ,
+  COLOR_TINT,
+  getCurrentIndex,
+  getNextStepAndLabel
+} from '../components/PlantaProgress';
 import { ESTADOS, ESTADO_LABELS, TIPO_TELA, TIPO_MERCADO, DESTINO_AREA, DESTINO_LABELS, TIPO_PEDIDO_PCP, SUB_ESTADOS, TIPO_ENLACE_PCP } from '../config/constants';
 import { exportPedidoPdf } from '../utils/exportPedidoPdf';
+import { filtrarPorPeriodo } from '../utils/fechasPedido';
 
 function getTipoTelaLabel(t) { return TIPO_TELA[t] || TIPO_TELA.default; }
 function getTipoMercadoLabel(m) { return TIPO_MERCADO[m] || TIPO_MERCADO.default; }
@@ -76,6 +89,8 @@ function sortPedidos(list, sortBy) {
 
 function getApprovalButtonLabel(estadoFlujo, user) {
   const e = String(estadoFlujo || '').trim().toUpperCase();
+  // 🆕 v5.12 — botón específico para confirmar recepción en Tintorería
+  if (e === 'LISTO_PARA_TINTO') return '🎨 Confirmar recepción para acabado';
   if (estadoFlujo === ESTADOS.Z003 || e === 'Z003' || e === 'PENDIENTE_Z003') {
     if (user?.liberacionTipo === 'TEJ') return 'Liberar Tejeduría (LIB TEJ)';
     if (user?.liberacionTipo === 'TINT') return 'Liberar Tintorería (LIB TINT)';
@@ -180,6 +195,9 @@ export function BandejaView({
   executeRollback,
   executeRestoreToZ001,
   updateSubEstado,
+  updateSubEstadoPlanta,
+  rollbackSubEstadoPlanta,
+  loadData,
   updateComentariosPCP,
   updateEnlacesPCP,
   updateDestinoArea,
@@ -199,16 +217,40 @@ export function BandejaView({
   const [nuevoEnlaceUrl, setNuevoEnlaceUrl] = useState('');
   const [nuevoEnlaceLabel, setNuevoEnlaceLabel] = useState('');
   const [replyingTo, setReplyingTo] = useState(null);
+  const [revertirState, setRevertirState] = useState(null);
+  const [toast, setToast] = useState(null);
+  const toastTimer = useRef(null);
   const [filterTela, setFilterTela] = useState('');
   const [filterMercado, setFilterMercado] = useState('');
   const [filterEstado, setFilterEstado] = useState('');
+  const [filterTipoPedido, setFilterTipoPedido] = useState(''); // '' | 'AL' | 'CL'
+  const [filterPeriodo, setFilterPeriodo] = useState('todos');
   const [sortBy, setSortBy] = useState('ultimaModificacion-desc');
   const [tabLista, setTabLista] = useState('miBandeja');
   const [tabDetalle, setTabDetalle] = useState('posiciones');
 
+  const showToast = (msg) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast(msg);
+    toastTimer.current = setTimeout(() => { setToast(null); toastTimer.current = null; }, 2500);
+  };
+
   const cod = (p) => p.CodPedido || p.codPedido;
+
   // Estado efectivo: órdenes modificadas = Z000 para flujo (backend v5.0)
-  const estadoEfectivo = (p) => (p && p.ordenModificada) ? ESTADOS.Z000 : (p?.estadoFlujo || p?.EstadoFlujo);
+  // 🆕 v5.12 — agrega LISTO_PARA_TINTO cuando Tej liberó y el pedido es AMBOS
+  const necesitaReaprobacion = (p) => p && (p.AlertaCambio || p.ordenModificada);
+  const estadoEfectivo = (p) => {
+    if (!p) return undefined;
+    if (p.AlertaCambio || p.ordenModificada) return ESTADOS.Z000;
+    // 🆕 v5.12 — estado visual derivado para pedidos en tránsito Tej→Tinto
+    const pendienteTinto = p.PendienteTinto === true
+      || String(p.PendienteTinto || '').toUpperCase() === 'TRUE';
+    if (pendienteTinto && (p.EstadoFlujo || p.estadoFlujo) === 'LIBERADO_TEJ') {
+      return 'LISTO_PARA_TINTO';
+    }
+    return p?.estadoFlujo || p?.EstadoFlujo;
+  };
   // Backend puede enviar "Z000" o "PENDIENTE_Z000"; el modal de etiqueta debe abrirse en ambos casos
   const isEstadoZ000 = (p) => {
     const e = estadoEfectivo(p);
@@ -218,15 +260,21 @@ export function BandejaView({
   };
   const isPendiente = (p) => {
     const e = estadoEfectivo(p);
-    return e === ESTADOS.Z000 || e === ESTADOS.Z001 || e === ESTADOS.Z002 || e === ESTADOS.Z003;
+    return e === ESTADOS.Z000 || e === ESTADOS.Z001 || e === ESTADOS.Z002 || e === ESTADOS.Z003
+      || e === 'LISTO_PARA_TINTO'; // 🆕 v5.12 — también es "pendiente" para Tintorería
   };
   const isHistorico = (p) => {
     const e = p.estadoFlujo || p.EstadoFlujo;
     return e === ESTADOS.RECHAZADO || e === ESTADOS.LIBERADO || e === ESTADOS.LIBERADO_TEJ || e === ESTADOS.LIBERADO_TINT;
   };
   // Para TEJ/TINT: en Mi Bandeja solo ver pedidos destinados a su área (o Ambos). Sin asignar no se muestran.
+  // 🆕 v5.12 — Tintorería también ve pedidos LISTO_PARA_TINTO aunque vengan de AMBOS con Tej ya liberado
   const matchesMyArea = (p) => {
     const dest = (p?.DestinoArea || p?.destinoArea || '').toUpperCase();
+    // LISTO_PARA_TINTO siempre va a bandeja de Tintorería
+    const pendienteTinto = p?.PendienteTinto === true
+      || String(p?.PendienteTinto || '').toUpperCase() === 'TRUE';
+    if (pendienteTinto && user?.liberacionTipo === 'TINT') return true;
     if (user?.liberacionTipo === 'TEJ') return dest === DESTINO_AREA.TEJ || dest === DESTINO_AREA.AMBOS;
     if (user?.liberacionTipo === 'TINT') return dest === DESTINO_AREA.TINT || dest === DESTINO_AREA.AMBOS;
     return true;
@@ -237,8 +285,60 @@ export function BandejaView({
     return DESTINO_LABELS[d.toUpperCase()] || d;
   };
 
+  // Pedidos liberados que siguen en proceso (planta): siguen en bandeja hasta SubEstado FINALIZADO
+  const isEnProceso = (p) => {
+    const e = (p?.estadoFlujo || p?.EstadoFlujo || '').toString().trim().toUpperCase();
+    if (e !== 'LIBERADO_TEJ' && e !== 'LIBERADO_TINT' && e !== 'LIBERADO') return false;
+    const dest = (p?.DestinoArea || p?.destinoArea || '').toUpperCase();
+    const subTej = (p?.SubEstadoTej ?? p?.subEstadoTej ?? '').toString().toUpperCase();
+    const subTint = (p?.SubEstadoTint ?? p?.subEstadoTint ?? '').toString().toUpperCase();
+    if (user?.liberacionTipo === 'TEJ') {
+      if (dest !== DESTINO_AREA.TEJ && dest !== DESTINO_AREA.AMBOS) return false;
+      return subTej !== 'FINALIZADO';
+    }
+    if (user?.liberacionTipo === 'TINT') {
+      if (dest !== DESTINO_AREA.TINT && dest !== DESTINO_AREA.AMBOS) return false;
+      if (dest === DESTINO_AREA.TINT) return subTint !== 'FINALIZADO';
+      return subTej !== 'FINALIZADO' || subTint !== 'FINALIZADO';
+    }
+    if (user?.role === 'PCP' || user?.role === 'ADMIN') {
+      if (dest === DESTINO_AREA.TEJ) return subTej !== 'FINALIZADO';
+      if (dest === DESTINO_AREA.TINT) return subTint !== 'FINALIZADO';
+      return subTej !== 'FINALIZADO' || subTint !== 'FINALIZADO';
+    }
+    return false;
+  };
+  const canSeeEnProceso = user && (user.liberacionTipo === 'TEJ' || user.liberacionTipo === 'TINT' || user.role === 'PCP' || user.role === 'ADMIN');
+  const puedeAvanzarTEJ = (p) => user?.liberacionTipo === 'TEJ' || user?.role === 'PCP' || user?.role === 'ADMIN';
+  const puedeAvanzarTINT = (p) => user?.liberacionTipo === 'TINT' || user?.role === 'PCP' || user?.role === 'ADMIN';
+  const destAmbos = (p) => (p?.DestinoArea || p?.destinoArea || '').toUpperCase() === DESTINO_AREA.AMBOS;
+  const isTintWaitingTej = (p) => destAmbos(p) && (p?.SubEstadoTej ?? p?.subEstadoTej) !== 'FINALIZADO';
+
+  const handleAvanzarPlanta = async (p, area, nuevoSubEstado) => {
+    if (!updateSubEstadoPlanta || loading) return;
+    const idUnico = (p.items && p.items[0]) ? (p.items[0].id_unico || p.items[0].idUnico) : cod(p);
+    const res = await updateSubEstadoPlanta(idUnico, area, nuevoSubEstado, user?.name || 'Usuario');
+    if (res?.success) {
+      if (loadData) await loadData();
+      showToast('Sub-estado actualizado');
+    }
+  };
+  const openRevertirPlanta = (p, area) => setRevertirState({ pedido: p, area });
+  const handleRevertirPlantaConfirm = async (motivo) => {
+    if (!revertirState || !rollbackSubEstadoPlanta || loading) return;
+    const p = revertirState.pedido;
+    const idUnico = (p.items && p.items[0]) ? (p.items[0].id_unico || p.items[0].idUnico) : cod(p);
+    const res = await rollbackSubEstadoPlanta(idUnico, revertirState.area, motivo, user?.name || 'Usuario');
+    setRevertirState(null);
+    if (res?.success) {
+      if (loadData) await loadData();
+      showToast('Sub-estado revertido');
+    }
+  };
+
   let listSource = [];
   if (tabLista === 'miBandeja') listSource = pedidos.filter((p) => isPendiente(p) && canApprove(p) && matchesMyArea(p));
+  else if (tabLista === 'enProceso') listSource = pedidos.filter(isEnProceso);
   else if (tabLista === 'pendienteTodos') listSource = pedidos.filter(isPendiente);
   else if (tabLista === 'aprobadosPorMi') listSource = pedidos.filter(canRollback);
   else listSource = pedidos.filter(isHistorico);
@@ -264,13 +364,35 @@ export function BandejaView({
   }
   if (filterTela) listSource = listSource.filter((p) => (p.TipoTela || p.tipoTela) === filterTela);
   if (filterMercado) listSource = listSource.filter((p) => (p.TipoMercado || p.tipoMercado) === filterMercado);
+  // Filtro por tipo AL / CL (prefijo del código de pedido)
+  if (filterTipoPedido) {
+    const pref = filterTipoPedido.toUpperCase();
+    listSource = listSource.filter((p) => {
+      const c = String(cod(p) || '').toUpperCase();
+      return c.startsWith(pref);
+    });
+  }
+  // Filtro por periodo: mes actual (default), esta semana, o todos
+  listSource = filtrarPorPeriodo(listSource, filterPeriodo);
 
   listSource = sortPedidos(listSource, sortBy);
 
-  const miBandejaCount = pedidos.filter((p) => isPendiente(p) && canApprove(p) && matchesMyArea(p)).length;
+  let baseMiBandeja = pedidos.filter((p) => isPendiente(p) && canApprove(p) && matchesMyArea(p));
+  if (filterTipoPedido) {
+    const pref = filterTipoPedido.toUpperCase();
+    baseMiBandeja = baseMiBandeja.filter((p) => String(cod(p) || '').toUpperCase().startsWith(pref));
+  }
+  const miBandejaCount = filtrarPorPeriodo(baseMiBandeja, filterPeriodo).length;
+  const enProcesoCount = canSeeEnProceso ? pedidos.filter(isEnProceso).length : 0;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 h-[calc(100vh-140px)] md:h-[calc(100vh-160px)] min-h-[400px] lg:min-h-[520px]">
+    <div className="relative grid grid-cols-1 lg:grid-cols-3 gap-3 h-[calc(100vh-140px)] md:h-[calc(100vh-160px)] min-h-[400px] lg:min-h-[520px]">
+      {toast && (
+        <div className="fixed bottom-20 md:bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 bg-emerald-600 text-white text-sm font-medium rounded-lg shadow-lg">{toast}</div>
+      )}
+      {revertirState && (
+        <RevertirModal onConfirm={handleRevertirPlantaConfirm} onCancel={() => setRevertirState(null)} loading={loading} />
+      )}
       {/* Lista - oculta en móvil cuando hay pedido seleccionado */}
       <div className={`bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden shadow-sm lg:col-span-1 ${selectedPedido ? 'hidden lg:flex' : ''}`}>
         <div className="p-1.5 md:p-2 bg-slate-50 border-b space-y-1.5">
@@ -296,6 +418,11 @@ export function BandejaView({
               <option value="E">Export</option>
               <option value="F">Futura</option>
             </select>
+            <select value={filterTipoPedido} onChange={(e) => setFilterTipoPedido(e.target.value)} className="flex-1 px-1.5 py-1 border border-slate-300 rounded text-slate-600 bg-white" title="Tipo de pedido (prefijo)">
+              <option value="">Todos</option>
+              <option value="AL">AL</option>
+              <option value="CL">CL</option>
+            </select>
             {tabLista === 'pendienteTodos' && (
               <select value={filterEstado} onChange={(e) => setFilterEstado(e.target.value)} className="flex-1 px-1.5 py-1 border border-amber-300 rounded text-amber-800 bg-amber-50 font-medium" title="Filtrar por nivel para ver cuellos de botella">
                 <option value="">Estado</option>
@@ -303,6 +430,7 @@ export function BandejaView({
                 <option value={ESTADOS.Z001}>Z001</option>
                 <option value={ESTADOS.Z002}>Z002</option>
                 <option value={ESTADOS.Z003}>Z003</option>
+                <option value="LISTO_PARA_TINTO">Listo p/ Tinto</option>{/* 🆕 v5.12 */}
               </select>
             )}
             <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="flex-1 min-w-0 px-1.5 py-1 border border-slate-300 rounded text-slate-600 bg-white" title="Ordenar lista">
@@ -310,11 +438,21 @@ export function BandejaView({
                 <option key={o.value} value={o.value}>{o.label}</option>
               ))}
             </select>
+            <select value={filterPeriodo} onChange={(e) => setFilterPeriodo(e.target.value)} className="flex-1 min-w-0 px-1.5 py-1 border border-slate-300 rounded text-slate-600 bg-white font-medium" title="Período">
+              <option value="todos">Todos</option>
+              <option value="mes">Este mes</option>
+              <option value="semana">Esta semana</option>
+            </select>
           </div>
-          <div className="grid grid-cols-4 gap-0.5 text-[10px] font-bold">
+          <div className={`grid gap-0.5 text-[10px] font-bold ${canSeeEnProceso ? 'grid-cols-5' : 'grid-cols-4'}`}>
             <button type="button" onClick={() => setTabLista('miBandeja')} className={`py-1.5 sm:py-1 rounded transition-all touch-manipulation min-h-[40px] sm:min-h-0 ${tabLista === 'miBandeja' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`} title="Pendientes que yo puedo aprobar">
               Mi Bandeja {miBandejaCount > 0 && <span className="ml-0.5 bg-red-500 text-white px-1 rounded-full">{miBandejaCount}</span>}
             </button>
+            {canSeeEnProceso && (
+              <button type="button" onClick={() => setTabLista('enProceso')} className={`py-1.5 sm:py-1 rounded transition-all touch-manipulation min-h-[40px] sm:min-h-0 ${tabLista === 'enProceso' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`} title="Liberados, aún en proceso en planta">
+                En proceso {enProcesoCount > 0 && <span className="ml-0.5 bg-amber-500 text-white px-1 rounded-full">{enProcesoCount}</span>}
+              </button>
+            )}
             <button type="button" onClick={() => setTabLista('pendienteTodos')} className={`py-1.5 sm:py-1 rounded transition-all touch-manipulation min-h-[40px] sm:min-h-0 ${tabLista === 'pendienteTodos' ? 'bg-blue-600 text-white shadow' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`} title="Todos los pendientes">
               Pend. Todos
             </button>
@@ -329,16 +467,85 @@ export function BandejaView({
         <div className="flex-1 overflow-y-auto min-h-0">
           {listSource.map((p) => {
             const selected = selectedPedido && cod(selectedPedido) === cod(p);
+            const esListoPT = estadoEfectivo(p) === 'LISTO_PARA_TINTO';
+            const enProceso = tabLista === 'enProceso' && isEnProceso(p);
+            const dest = (p?.DestinoArea || p?.destinoArea || '').toUpperCase();
+            const nextTej = enProceso ? getNextStepAndLabel(p, 'TEJ') : null;
+            const nextTint = enProceso ? getNextStepAndLabel(p, 'TINT') : null;
+            const showTintBtn = dest !== DESTINO_AREA.AMBOS || (p?.SubEstadoTej ?? p?.subEstadoTej) === 'FINALIZADO';
+
+            if (enProceso) {
+              return (
+                <div
+                  key={cod(p)}
+                  onClick={() => setSelectedPedido(p)}
+                  className={`list-item py-2 px-2.5 border-b border-slate-100 cursor-pointer transition-colors hover:bg-slate-50 flex flex-col gap-1.5 min-h-0 ${selected ? 'bg-blue-50 border-l-4 border-l-blue-600' : ''}`}
+                >
+                  <div className="flex justify-between items-center gap-1">
+                    <span className="font-bold text-[11px] text-slate-800 truncate">{cod(p)}</span>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">En proceso</span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 truncate">{p.NombreCliente || p.cliente || '—'}</p>
+                  <span className="text-[10px] text-slate-500">Para: {getDestinoLabel(p)} · {(p.totalMetros ?? 0).toLocaleString()} m</span>
+                  {dest === DESTINO_AREA.TEJ && (
+                    <>
+                      <ProgressBar steps={SUB_ESTADOS_TEJ} labels={LABELS_TEJ} currentIndex={getCurrentIndex(p, 'TEJ')} color={COLOR_TEJ} variant="mini" />
+                      {puedeAvanzarTEJ(p) && nextTej && (
+                        <button type="button" onClick={(e) => { e.stopPropagation(); handleAvanzarPlanta(p, 'TEJ', nextTej.step); }} disabled={loading}
+                          className="w-full text-sm font-bold py-2.5 rounded-lg border-2 min-h-[44px]" style={{ borderColor: COLOR_TEJ, color: COLOR_TEJ, backgroundColor: `${COLOR_TEJ}18` }}>Siguiente → {nextTej.label}</button>
+                      )}
+                    </>
+                  )}
+                  {dest === DESTINO_AREA.TINT && (
+                    <>
+                      <ProgressBar steps={SUB_ESTADOS_TINT} labels={LABELS_TINT} currentIndex={getCurrentIndex(p, 'TINT')} color={COLOR_TINT} variant="mini" />
+                      {puedeAvanzarTINT(p) && nextTint && (
+                        <button type="button" onClick={(e) => { e.stopPropagation(); handleAvanzarPlanta(p, 'TINT', nextTint.step); }} disabled={loading}
+                          className="w-full text-sm font-bold py-2.5 rounded-lg border-2 min-h-[44px]" style={{ borderColor: COLOR_TINT, color: COLOR_TINT, backgroundColor: `${COLOR_TINT}18` }}>Siguiente → {nextTint.label}</button>
+                      )}
+                    </>
+                  )}
+                  {dest === DESTINO_AREA.AMBOS && (
+                    <>
+                      {showTintBtn ? (
+                        <>
+                          <ProgressBar steps={SUB_ESTADOS_TINT} labels={LABELS_TINT} currentIndex={getCurrentIndex(p, 'TINT')} color={COLOR_TINT} variant="mini" />
+                          {puedeAvanzarTINT(p) && nextTint && (
+                            <button type="button" onClick={(e) => { e.stopPropagation(); handleAvanzarPlanta(p, 'TINT', nextTint.step); }} disabled={loading}
+                              className="w-full text-sm font-bold py-2.5 rounded-lg border-2 min-h-[44px]" style={{ borderColor: COLOR_TINT, color: COLOR_TINT, backgroundColor: `${COLOR_TINT}18` }}>Siguiente → {nextTint.label}</button>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <ProgressBar steps={SUB_ESTADOS_TEJ} labels={LABELS_TEJ} currentIndex={getCurrentIndex(p, 'TEJ')} color={COLOR_TEJ} variant="mini" />
+                          {puedeAvanzarTEJ(p) && nextTej && (
+                            <button type="button" onClick={(e) => { e.stopPropagation(); handleAvanzarPlanta(p, 'TEJ', nextTej.step); }} disabled={loading}
+                              className="w-full text-sm font-bold py-2.5 rounded-lg border-2 min-h-[44px]" style={{ borderColor: COLOR_TEJ, color: COLOR_TEJ, backgroundColor: `${COLOR_TEJ}18` }}>Siguiente → {nextTej.label}</button>
+                          )}
+                        </>
+                      )}
+                    </>
+                  )}
+                </div>
+              );
+            }
+
             return (
               <div
                 key={cod(p)}
                 onClick={() => setSelectedPedido(p)}
-                className={`list-item py-1.5 px-2.5 border-b border-slate-100 cursor-pointer transition-colors hover:bg-slate-50 active:bg-slate-100 touch-manipulation flex flex-col justify-center min-h-[52px] ${selected ? 'bg-blue-50 border-l-4 border-l-blue-600' : ''} ${p.ordenModificada ? 'bg-orange-50/80 border-l-4 border-l-orange-500' : ''}`}
+                className={`list-item py-1.5 px-2.5 border-b border-slate-100 cursor-pointer transition-colors hover:bg-slate-50 active:bg-slate-100 touch-manipulation flex flex-col justify-center min-h-[52px]
+                  ${selected ? 'bg-blue-50 border-l-4 border-l-blue-600' : ''}
+                  ${necesitaReaprobacion(p) ? 'bg-orange-50/80 border-l-4 border-l-orange-500' : ''}
+                  ${esListoPT && !selected ? 'bg-orange-50/60 border-l-4 border-l-orange-400' : ''}`}
               >
                 <div className="flex justify-between items-center gap-1">
                   <span className="font-bold text-[11px] text-slate-800 truncate flex-1 min-w-0">{cod(p)}</span>
-                  {p.ordenModificada && <Badge variant="modificada" label="MODIFICADA" />}
-                  <Badge status={estadoEfectivo(p)} label={p.ordenModificada ? 'Z000 Modificada' : undefined} />
+                  {necesitaReaprobacion(p) && <Badge variant="modificada" label="MODIFICADA" />}
+                  {esListoPT
+                    ? <span className="text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ color: '#ea580c', background: '#fff7ed', border: '1px solid #fed7aa' }}>LISTO P/ TINTO</span>
+                    : <Badge status={estadoEfectivo(p)} label={necesitaReaprobacion(p) ? 'Z000 Modificada' : undefined} />
+                  }
                 </div>
                 <p className="text-[11px] text-slate-600 truncate leading-tight">{p.NombreCliente || p.cliente || '—'}</p>
                 <div className="flex items-center gap-1 mt-0.5 flex-wrap">
@@ -380,8 +587,12 @@ export function BandejaView({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <h1 className="text-base md:text-lg font-bold text-slate-800 truncate">{cod(selectedPedido)}</h1>
-                    {selectedPedido.ordenModificada && <Badge variant="modificada" label="ORDEN MODIFICADA" />}
-                    <Badge status={estadoEfectivo(selectedPedido)} label={selectedPedido.ordenModificada ? 'Z000 - Viene de modificación' : undefined} />
+                    {necesitaReaprobacion(selectedPedido) && <Badge variant="modificada" label="ORDEN MODIFICADA" />}
+                    {/* 🆕 v5.12 — badge naranja en header del detalle */}
+                    {estadoEfectivo(selectedPedido) === 'LISTO_PARA_TINTO'
+                      ? <span className="text-xs font-bold px-2 py-0.5 rounded" style={{ color: '#ea580c', background: '#fff7ed', border: '1px solid #fed7aa' }}>🎨 LISTO P/ TINTO</span>
+                      : <Badge status={estadoEfectivo(selectedPedido)} label={necesitaReaprobacion(selectedPedido) ? 'Z000 - Viene de modificación' : undefined} />
+                    }
                     <Badge variant="blue" label={getTipoTelaLabel(selectedPedido.TipoTela || selectedPedido.tipoTela).split(' ')[0]} />
                     <Badge variant="green" label={getTipoMercadoLabel(selectedPedido.TipoMercado || selectedPedido.tipoMercado)} />
                     <span className={`text-xs px-2 py-0.5 rounded ${(selectedPedido.DestinoArea || selectedPedido.destinoArea) ? 'text-slate-600 bg-slate-100' : 'text-amber-800 bg-amber-100'}`}>
@@ -419,9 +630,15 @@ export function BandejaView({
                   {(selectedPedido.totalValor ?? 0) > 0 && <p className="text-sm font-bold text-green-600">S/ {(selectedPedido.totalValor ?? 0).toLocaleString('es-PE', { minimumFractionDigits: 2 })}</p>}
                 </div>
               </div>
-              {selectedPedido.ordenModificada && (
+              {necesitaReaprobacion(selectedPedido) && (
                 <div className="mt-2 p-2.5 bg-orange-100 border-l-4 border-orange-500 rounded-r text-sm font-bold text-orange-900">
                   ⚠️ VIENE DE UNA MODIFICACIÓN — Salió de los estados de aprobación y vuelve a Z000. Sol debe re-aprobarlo para que entre al flujo.
+                </div>
+              )}
+              {/* 🆕 v5.12 — banner informativo para LISTO_PARA_TINTO */}
+              {estadoEfectivo(selectedPedido) === 'LISTO_PARA_TINTO' && (
+                <div className="mt-2 p-2.5 bg-orange-50 border-l-4 border-orange-400 rounded-r text-sm font-bold text-orange-800">
+                  🎨 Tejeduría liberó este pedido. Tela lista para ingreso a Tintorería — confirmar recepción para iniciar acabado.
                 </div>
               )}
               {(selectedPedido.ObservacionPedido || selectedPedido.observacionPedido) && (
@@ -430,6 +647,50 @@ export function BandejaView({
                 </div>
               )}
             </div>
+
+            {/* Bloque En proceso: pipelines + Avanzar / Revertir (mismo espacio que en Planta) */}
+            {selectedPedido && isEnProceso(selectedPedido) && updateSubEstadoPlanta && (
+              <div className="px-2.5 md:px-3 pb-3 space-y-4 border-b border-slate-200">
+                <p className="text-sm font-bold text-slate-700 uppercase tracking-wide">Estado en planta</p>
+                {((selectedPedido?.DestinoArea || selectedPedido?.destinoArea || '').toUpperCase() === DESTINO_AREA.TEJ || destAmbos(selectedPedido)) && (
+                  <div className="bg-slate-50 rounded-xl border border-slate-200 p-4">
+                    <h3 className="text-sm font-bold text-slate-700 mb-3">🧵 Tejeduría</h3>
+                    <ProgressBar steps={SUB_ESTADOS_TEJ} labels={LABELS_TEJ} currentIndex={getCurrentIndex(selectedPedido, 'TEJ')} color={COLOR_TEJ} variant="large" />
+                    {puedeAvanzarTEJ(selectedPedido) && getNextStepAndLabel(selectedPedido, 'TEJ') && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button type="button" onClick={() => handleAvanzarPlanta(selectedPedido, 'TEJ', getNextStepAndLabel(selectedPedido, 'TEJ').step)} disabled={loading}
+                          className="px-4 py-3 font-bold rounded-lg text-base text-white min-h-[48px]" style={{ backgroundColor: COLOR_TEJ }}>Siguiente → {getNextStepAndLabel(selectedPedido, 'TEJ').label}</button>
+                        <button type="button" onClick={() => openRevertirPlanta(selectedPedido, 'TEJ')} disabled={loading}
+                          className="px-4 py-3 text-sm font-medium text-slate-500 bg-slate-100 rounded-lg hover:bg-red-50 hover:text-red-700 border border-transparent hover:border-red-200 min-h-[48px]">← Revertir</button>
+                      </div>
+                    )}
+                  </div>
+                )}
+                {((selectedPedido?.DestinoArea || selectedPedido?.destinoArea || '').toUpperCase() === DESTINO_AREA.TINT || destAmbos(selectedPedido)) && (
+                  <div className={`rounded-xl border p-4 ${isTintWaitingTej(selectedPedido) ? 'border-dashed border-slate-300 bg-slate-50' : 'border-slate-200 bg-slate-50/50'}`}>
+                    <h3 className="text-sm font-bold text-slate-700 mb-3">🎨 Tintorería {isTintWaitingTej(selectedPedido) && <span className="font-normal text-slate-500">(esperando TEJ)</span>}</h3>
+                    {destAmbos(selectedPedido) && isTintWaitingTej(selectedPedido) ? (
+                      <>
+                        <ProgressBar steps={SUB_ESTADOS_TEJ} labels={LABELS_TEJ} currentIndex={getCurrentIndex(selectedPedido, 'TEJ')} color={COLOR_TEJ} variant="large" ghost />
+                        <p className="mt-2 py-2 px-2 rounded bg-slate-100 border border-dashed border-slate-300 text-xs text-slate-600 text-center">Esperando que TEJ finalice</p>
+                      </>
+                    ) : (
+                      <>
+                        <ProgressBar steps={SUB_ESTADOS_TINT} labels={LABELS_TINT} currentIndex={getCurrentIndex(selectedPedido, 'TINT')} color={COLOR_TINT} variant="large" />
+                        {puedeAvanzarTINT(selectedPedido) && getNextStepAndLabel(selectedPedido, 'TINT') && (
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <button type="button" onClick={() => handleAvanzarPlanta(selectedPedido, 'TINT', getNextStepAndLabel(selectedPedido, 'TINT').step)} disabled={loading}
+                              className="px-4 py-3 font-bold rounded-lg text-base text-white min-h-[48px]" style={{ backgroundColor: COLOR_TINT }}>Siguiente → {getNextStepAndLabel(selectedPedido, 'TINT').label}</button>
+                            <button type="button" onClick={() => openRevertirPlanta(selectedPedido, 'TINT')} disabled={loading}
+                              className="px-4 py-3 text-sm font-medium text-slate-500 bg-slate-100 rounded-lg hover:bg-red-50 hover:text-red-700 border border-transparent hover:border-red-200 min-h-[48px]">← Revertir</button>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Tabs Posiciones | Detalles Técnicos | Historial */}
             <div className="flex border-b border-slate-200 bg-white px-2 flex-shrink-0 overflow-x-auto">
@@ -767,6 +1028,19 @@ export function BandejaView({
               <div className="flex flex-col sm:flex-row gap-2 flex-wrap justify-end order-1 sm:order-2 w-full sm:w-auto">
                 {canApprove(selectedPedido) ? (
                   <>
+                    {/* 🆕 v5.12 — botón naranja CONFIRMAR RECEPCIÓN para LISTO_PARA_TINTO */}
+                    {estadoEfectivo(selectedPedido) === 'LISTO_PARA_TINTO' ? (
+                      <button
+                        onClick={() => executeAction('approve')}
+                        disabled={loading}
+                        className="flex items-center justify-center gap-2 px-5 py-3.5 min-h-[48px] text-sm md:text-base font-bold text-white rounded-xl disabled:opacity-50 shadow-sm touch-manipulation w-full sm:w-auto"
+                        style={{ background: '#ea580c', borderColor: '#ea580c', border: '1px solid #ea580c' }}
+                      >
+                        {loading ? <Loader2 className="animate-spin" size={20} /> : <span>🎨</span>}
+                        Confirmar recepción para acabado
+                      </button>
+                    ) : (
+                      <>
                     <button
                       onClick={() => { const r = prompt('Motivo de rechazo:'); if (r) executeAction('reject', r); }}
                       disabled={loading}
@@ -829,6 +1103,8 @@ export function BandejaView({
                         onCancel={() => { setShowPcpEtiqueta(false); setAfterPcpShowDelegate(false); }}
                         loading={loading}
                       />
+                    )}
+                      </>
                     )}
                   </>
                 ) : !canRestoreRejected?.(selectedPedido) ? (

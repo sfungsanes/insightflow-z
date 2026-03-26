@@ -13,18 +13,19 @@ export function DashboardView({ user, roleInfo, pedidos }) {
           { id: 'Z002', label: 'Gerencia', color: 'border-indigo-500', text: 'text-indigo-600' },
           { id: 'Z003', label: 'Planta', color: 'border-emerald-500', text: 'text-emerald-600' }
         ].map((level) => {
-          // Z000 incluye órdenes modificadas (backend v5.0: se tratan como Z000 para re-aprobación)
           const subset = pedidos.filter((p) => {
-            const est = p.ordenModificada ? 'PENDIENTE_Z000' : (p.estadoFlujo || p.EstadoFlujo);
+            const est = (p.AlertaCambio || p.ordenModificada) ? 'PENDIENTE_Z000' : (p.estadoFlujo || p.EstadoFlujo);
             return est === `PENDIENTE_${level.id}`;
           });
           const meters = subset.reduce((a, b) => a + (b.totalMetros ?? Number(b.metros || 0)), 0);
           return (
-            <Card key={level.id} className={`border-l-4 ${level.color}`}>
-              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Pendiente {level.label}</div>
-              <div className="text-3xl font-black text-slate-800 my-2">{subset.length}</div>
-              <div className={`text-sm font-bold ${level.text}`}>{meters.toLocaleString()} m</div>
-            </Card>
+            <div key={level.id}>
+              <Card className={`border-l-4 ${level.color} bg-white`}>
+                <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Pendiente {level.label}</div>
+                <div className="text-3xl font-black text-slate-800 my-2">{subset.length}</div>
+                <div className={`text-sm font-bold ${level.text}`}>{meters.toLocaleString()} m</div>
+              </Card>
+            </div>
           );
         })}
       </div>
@@ -34,7 +35,7 @@ export function DashboardView({ user, roleInfo, pedidos }) {
           <div className="flex-1 overflow-y-auto space-y-2 pr-2">
             {Object.values(ESTADOS).filter((st) => st !== ESTADOS.ELIMINADO_ERP).map((st) => {
               const subset = pedidos.filter((p) => {
-                const est = p.ordenModificada ? ESTADOS.Z000 : (p.estadoFlujo || p.EstadoFlujo);
+                const est = (p.AlertaCambio || p.ordenModificada) ? ESTADOS.Z000 : (p.estadoFlujo || p.EstadoFlujo);
                 return est === st;
               });
               if (subset.length === 0) return null;

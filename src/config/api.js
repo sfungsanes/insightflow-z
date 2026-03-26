@@ -78,6 +78,14 @@ export const api = {
     return api.request('restoreRejected', { id, usuario });
   },
 
+  updateSubEstado(id_unico, area, nuevoSubEstado, usuario) {
+    return api.request('updatesubestado', { id: id_unico, area, nuevoSubEstado, usuario });
+  },
+
+  rollbackSubEstado(id_unico, area, motivo, usuario) {
+    return api.request('rollbacksubestado', { id: id_unico, area, motivo, usuario });
+  },
+
   getPlanificacion: () => api.request('getPlanificacion'),
   getUsuarios: () => api.request('getUsuarios'),
   login: (username, password) => api.request('login', { username, password })

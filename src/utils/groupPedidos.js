@@ -30,6 +30,7 @@ export function groupByCodPedido(pedidosFlat) {
         Receptor_Z003_Tint: row.Receptor_Z003_Tint ?? row.receptor_Z003_Tint,
         OrdenModificada: row.OrdenModificada ?? row.ordenModificada,
         ordenModificada: row.OrdenModificada ?? row.ordenModificada,
+        AlertaCambio: row.AlertaCambio ?? row.alertaCambio,
         DestinoArea: row.DestinoArea ?? row.destinoArea,
         TipoPedidoPCP: row.TipoPedidoPCP ?? row.tipoPedidoPCP,
         SubEstadoTej: row.SubEstadoTej ?? row.subEstadoTej,
@@ -42,6 +43,9 @@ export function groupByCodPedido(pedidosFlat) {
     if (row.OrdenModificada || row.ordenModificada) {
       byCod[cod].OrdenModificada = true;
       byCod[cod].ordenModificada = true;
+    }
+    if (row.AlertaCambio || row.alertaCambio) {
+      byCod[cod].AlertaCambio = true;
     }
     if (row.DestinoArea ?? row.destinoArea) byCod[cod].DestinoArea = row.DestinoArea ?? row.destinoArea;
     if (row.TipoPedidoPCP ?? row.tipoPedidoPCP) byCod[cod].TipoPedidoPCP = row.TipoPedidoPCP ?? row.tipoPedidoPCP;

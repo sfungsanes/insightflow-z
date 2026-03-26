@@ -4,3 +4,6 @@ export { BandejaView } from './BandejaView';
 export { PlanView } from './PlanView';
 export { CascadeView } from './CascadeView';
 export { AgendaView } from './AgendaView';
+export { VistaRapidaView } from './VistaRapidaView';
+export { ReporteSemanalView } from './ReporteSemanalView';
+export { PlantaView } from './PlantaView';

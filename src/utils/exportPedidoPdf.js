@@ -132,8 +132,8 @@ export function exportPedidoPdf(pedido) {
 
   // Bloque de aprobaciones / Firmas
   // Solo mostrar firmas que son válidas según el estado actual (rollback/admin borra las posteriores)
-  const ordenModificada = pedido.OrdenModificada || pedido.ordenModificada;
-  const estadoEfectivo = ordenModificada ? 'PENDIENTE_Z000' : (pedido.estadoFlujo || pedido.EstadoFlujo || '');
+  const necesitaReaprobacion = pedido.AlertaCambio || pedido.OrdenModificada || pedido.ordenModificada;
+  const estadoEfectivo = necesitaReaprobacion ? 'PENDIENTE_Z000' : (pedido.estadoFlujo || pedido.EstadoFlujo || '');
   const estado = String(estadoEfectivo).trim().toUpperCase();
   const esZ000 = estado === 'PENDIENTE_Z000' || estado === 'Z000';
   const esZ001 = estado === 'PENDIENTE_Z001' || estado === 'Z001';
