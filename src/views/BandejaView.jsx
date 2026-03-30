@@ -308,9 +308,26 @@ export function BandejaView({
     }
     return false;
   };
-  const canSeeEnProceso = user && (user.liberacionTipo === 'TEJ' || user.liberacionTipo === 'TINT' || user.role === 'PCP' || user.role === 'ADMIN');
-  const puedeAvanzarTEJ = (p) => user?.liberacionTipo === 'TEJ' || user?.role === 'PCP' || user?.role === 'ADMIN';
-  const puedeAvanzarTINT = (p) => user?.liberacionTipo === 'TINT' || user?.role === 'PCP' || user?.role === 'ADMIN';
+  const canSeeEnProceso = user && (user.liberacionTipo === 'TEJ' || user.liberacionTipo === 'TINT' || user.role === 'PCP' || user.role === 'ADMIN' || user.role === 'PLANTA');
+  const destinoUpper = (p) => (p?.DestinoArea || p?.destinoArea || '').toUpperCase();
+  const roleUpperBv = String(user?.role ?? '').toUpperCase();
+  const ltUpperBv = String(user?.liberacionTipo ?? '').toUpperCase();
+  const puedeAvanzarTEJ = (p) => {
+    const d = destinoUpper(p);
+    if (d !== DESTINO_AREA.TEJ && d !== DESTINO_AREA.AMBOS) return false;
+    if (roleUpperBv === 'ADMIN' || roleUpperBv === 'PCP') return true;
+    if (roleUpperBv === 'PLANTA') return true;
+    if (ltUpperBv === 'TEJ') return true;
+    return false;
+  };
+  const puedeAvanzarTINT = (p) => {
+    const d = destinoUpper(p);
+    if (d !== DESTINO_AREA.TINT && d !== DESTINO_AREA.AMBOS) return false;
+    if (roleUpperBv === 'ADMIN' || roleUpperBv === 'PCP') return true;
+    if (roleUpperBv === 'PLANTA') return true;
+    if (ltUpperBv === 'TINT') return true;
+    return false;
+  };
   const destAmbos = (p) => (p?.DestinoArea || p?.destinoArea || '').toUpperCase() === DESTINO_AREA.AMBOS;
   const isTintWaitingTej = (p) => destAmbos(p) && (p?.SubEstadoTej ?? p?.subEstadoTej) !== 'FINALIZADO';
 
@@ -321,6 +338,8 @@ export function BandejaView({
     if (res?.success) {
       if (loadData) await loadData();
       showToast('Sub-estado actualizado');
+    } else if (res?.error) {
+      alert(res.error);
     }
   };
   const openRevertirPlanta = (p, area) => setRevertirState({ pedido: p, area });

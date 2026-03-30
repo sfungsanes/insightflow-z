@@ -1,8 +1,8 @@
 import React, { useState, useMemo, useRef } from 'react';
 import {
-  Search, ArrowLeft, Loader2, Factory, X
+  Search, ArrowLeft, Loader2, Factory, X, AlertTriangle, ArrowRightLeft, LayoutGrid
 } from 'lucide-react';
-import { DESTINO_AREA, DESTINO_LABELS } from '../config/constants';
+import { DESTINO_AREA, DESTINO_LABELS, ESTADOS } from '../config/constants';
 
 const SUB_ESTADOS_TEJ = ['RECIBIDO', 'CONSOLIDADO_ENVIADO', 'HILO_RECIBIDO', 'URDIDO', 'PROGRAMADO', 'INICIADO', 'FINALIZADO'];
 const SUB_ESTADOS_TINT = ['RECIBIDO', 'PROGRAMADO', 'INICIADO', 'FINALIZADO'];
@@ -20,6 +20,70 @@ const TIPO_PEDIDO_COLORS = {
 };
 
 function cod(p) { return p?.CodPedido || p?.codPedido || ''; }
+
+/** Estados operativos de planta (coincide con updatesubestado en App Script). */
+const ESTADOS_VISTA_PLANTA = new Set([
+  ESTADOS.Z003,
+  ESTADOS.LIBERADO_TEJ,
+  ESTADOS.LIBERADO_TINT,
+  ESTADOS.LIBERADO
+]);
+
+function normEstadoFlujo(p) {
+  const raw = String(p?.estadoFlujo || p?.EstadoFlujo || '').trim().toUpperCase();
+  if (raw === 'Z003' || raw === 'PENDIENTE_Z003') return 'PENDIENTE_Z003';
+  return raw;
+}
+
+function estaEnVistaPlanta(p) {
+  return ESTADOS_VISTA_PLANTA.has(normEstadoFlujo(p));
+}
+
+/** Parsea fechas tipo App Script es-PE (dd/mm/yyyy ...) o ISO. */
+function parseFechaSubEstado(val) {
+  if (val == null || String(val).trim() === '') return null;
+  const str = String(val).trim();
+  let d = new Date(str);
+  if (!isNaN(d.getTime())) return d;
+  const m = str.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) {
+    const [, dd, mm, yyyy] = m;
+    const timePart = str.includes(' ') ? str.split(/\s+/).slice(1).join(' ') : '';
+    const [hh = 0, min = 0, sec = 0] = (timePart || '0:0:0').split(':').map((n) => parseInt(n, 10) || 0);
+    d = new Date(parseInt(yyyy, 10), parseInt(mm, 10) - 1, parseInt(dd, 10), hh, min, sec);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  return null;
+}
+
+function ultimaFechaSubEstado(p) {
+  const f1 = parseFechaSubEstado(p?.Fecha_SubEstadoTej ?? p?.fecha_SubEstadoTej);
+  const f2 = parseFechaSubEstado(p?.Fecha_SubEstadoTint ?? p?.fecha_SubEstadoTint);
+  const ok = [f1, f2].filter(Boolean);
+  if (ok.length === 0) return null;
+  return new Date(Math.max(...ok.map((x) => x.getTime())));
+}
+
+/** Pedido en planta con último movimiento de sub-estado hace más de 3 días (y no está finalizado operativamente). */
+function esAtascadoMas3Dias(p) {
+  if (esFinalizadoOperacion(p)) return false;
+  const ult = ultimaFechaSubEstado(p);
+  if (!ult) return false;
+  const dias = (Date.now() - ult.getTime()) / 86400000;
+  return dias > 3;
+}
+
+function esFinalizadoOperacion(p) {
+  const e = normEstadoFlujo(p);
+  if (e === ESTADOS.LIBERADO) return true;
+  const dest = (p?.DestinoArea || p?.destinoArea || '').toUpperCase();
+  const st = String(p?.SubEstadoTej ?? p?.subEstadoTej ?? '').toUpperCase();
+  const stt = String(p?.SubEstadoTint ?? p?.subEstadoTint ?? '').toUpperCase();
+  if (dest === DESTINO_AREA.TEJ) return st === 'FINALIZADO';
+  if (dest === DESTINO_AREA.TINT) return stt === 'FINALIZADO';
+  if (dest === DESTINO_AREA.AMBOS) return st === 'FINALIZADO' && stt === 'FINALIZADO';
+  return false;
+}
 
 function getDestinoLabel(p) {
   const d = p?.DestinoArea || p?.destinoArea || '';
@@ -39,7 +103,8 @@ function getNextStepAndLabel(p, area) {
   const idx = getCurrentIndex(p, area);
   const steps = area === 'TEJ' ? SUB_ESTADOS_TEJ : SUB_ESTADOS_TINT;
   const labels = area === 'TEJ' ? LABELS_TEJ : LABELS_TINT;
-  if (idx < 0 || idx >= steps.length - 1) return null;
+  if (idx >= steps.length - 1) return null;
+  if (idx < 0) return { step: steps[0], label: labels[0] };
   return { step: steps[idx + 1], label: labels[idx + 1] };
 }
 
@@ -164,12 +229,14 @@ export function PlantaView({
 
   const liberacionTipo = user?.liberacionTipo;
   const isPCP = user?.role === 'PCP' || user?.role === 'ADMIN';
+  const isPLANTA = user?.role === 'PLANTA';
   const isTEJ = liberacionTipo === 'TEJ';
   const isTINT = liberacionTipo === 'TINT';
 
   const puedeVerPedido = (p) => {
     const dest = (p?.DestinoArea || p?.destinoArea || '').toUpperCase();
     if (isPCP) return true;
+    if (isPLANTA) return dest === DESTINO_AREA.TEJ || dest === DESTINO_AREA.TINT || dest === DESTINO_AREA.AMBOS;
     if (isTEJ) return dest === DESTINO_AREA.TEJ || dest === DESTINO_AREA.AMBOS;
     if (isTINT) return dest === DESTINO_AREA.TINT || dest === DESTINO_AREA.AMBOS;
     return false;
@@ -185,8 +252,21 @@ export function PlantaView({
     return 'TEJ_Y_ACABADO';
   };
 
+  const plantPool = useMemo(() => pedidos.filter(estaEnVistaPlanta), [pedidos]);
+
+  const pcpSnapshot = useMemo(() => {
+    const pool = plantPool;
+    const pendTinto = (p) => p.PendienteTinto === true || String(p.PendienteTinto || '').toUpperCase() === 'TRUE';
+    return {
+      total: pool.length,
+      atascados: pool.filter(esAtascadoMas3Dias),
+      handoffs: pool.filter(pendTinto),
+      finalizadosCount: pool.filter(esFinalizadoOperacion).length
+    };
+  }, [plantPool]);
+
   const baseList = useMemo(() => {
-    let list = pedidos.filter(puedeVerPedido);
+    let list = plantPool.filter(puedeVerPedido);
     if (filterTipo !== 'todos') {
       const map = { tejAcab: 'TEJ_Y_ACABADO', soloAcab: 'SOLO_ACABADO', soloCruda: 'SOLO_CRUDA' };
       list = list.filter((p) => tipoPedido(p) === map[filterTipo]);
@@ -228,7 +308,7 @@ export function PlantaView({
       });
     }
     return list.sort((a, b) => (b.Fecha ?? b.fechaProg ?? '').localeCompare(a.Fecha ?? a.fechaProg ?? ''));
-  }, [pedidos, filterChip, filterTipo, search, isTINT]);
+  }, [plantPool, filterChip, filterTipo, search, isTINT, user]);
 
   const handleAvanzar = async (p, area, nuevoSubEstado) => {
     if (!updateSubEstado || loading) return;
@@ -237,6 +317,8 @@ export function PlantaView({
     if (res?.success) {
       if (loadData) await loadData();
       showToast('Sub-estado actualizado');
+    } else if (res?.error) {
+      alert(res.error);
     }
   };
 
@@ -256,8 +338,30 @@ export function PlantaView({
 
   const isGhost = (p) => p.GhostVisiblePara === 'TINT' || p.ghostVisiblePara === 'TINT';
   const isPendienteTinto = (p) => p.PendienteTinto === true || String(p.PendienteTinto || '').toUpperCase() === 'TRUE';
-  const puedeAvanzarTEJ = (p) => isPCP || isTEJ;
-  const puedeAvanzarTINT = (p) => isPCP || isTINT;
+
+  const roleUpper = String(user?.role ?? '').toUpperCase();
+  const ltUpper = String(user?.liberacionTipo ?? '').toUpperCase();
+  const esPlantaRol = roleUpper === 'PLANTA';
+  const esAdminOPcp = roleUpper === 'ADMIN' || roleUpper === 'PCP';
+
+  /** TEJ: destino TEJ o AMBOS; incluye PLANTA aunque no tenga liberacionTipo. */
+  const puedeAvanzarTEJ = (p) => {
+    const d = (p?.DestinoArea || p?.destinoArea || '').toUpperCase();
+    if (d !== DESTINO_AREA.TEJ && d !== DESTINO_AREA.AMBOS) return false;
+    if (esAdminOPcp) return true;
+    if (esPlantaRol) return true;
+    if (ltUpper === 'TEJ') return true;
+    return false;
+  };
+  /** TINT: destino TINT o AMBOS */
+  const puedeAvanzarTINT = (p) => {
+    const d = (p?.DestinoArea || p?.destinoArea || '').toUpperCase();
+    if (d !== DESTINO_AREA.TINT && d !== DESTINO_AREA.AMBOS) return false;
+    if (esAdminOPcp) return true;
+    if (esPlantaRol) return true;
+    if (ltUpper === 'TINT') return true;
+    return false;
+  };
 
   const destAmbos = (p) => (p?.DestinoArea || p?.destinoArea || '').toUpperCase() === DESTINO_AREA.AMBOS;
   const showTejInDetail = (p) => (p?.DestinoArea || p?.destinoArea || '').toUpperCase() === DESTINO_AREA.TEJ || destAmbos(p);
@@ -284,6 +388,84 @@ export function PlantaView({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 h-[calc(100vh-140px)] md:h-[calc(100vh-160px)] min-h-[400px] lg:min-h-[520px]">
         {/* Lista izquierda */}
         <div className={`bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden shadow-sm lg:col-span-1 ${selectedPedido ? 'hidden lg:flex' : ''}`}>
+          {isPCP && (
+            <div className="px-2 pt-2 pb-2 border-b border-indigo-100 bg-gradient-to-r from-indigo-50/90 to-slate-50 shrink-0">
+              <div className="flex items-center gap-1.5 mb-1.5">
+                <LayoutGrid size={14} className="text-indigo-600 shrink-0" />
+                <span className="text-[10px] font-bold uppercase tracking-wide text-indigo-900">PCP · Control planta</span>
+              </div>
+              <div className="grid grid-cols-4 gap-1 text-center mb-2">
+                <div className="rounded-md bg-white/80 border border-indigo-100 px-1 py-1">
+                  <p className="text-sm font-bold text-indigo-900 leading-tight">{pcpSnapshot.total}</p>
+                  <p className="text-[9px] text-slate-600 leading-tight">En planta</p>
+                </div>
+                <div className="rounded-md bg-white/80 border border-amber-100 px-1 py-1">
+                  <p className="text-sm font-bold text-amber-800 leading-tight">{pcpSnapshot.atascados.length}</p>
+                  <p className="text-[9px] text-slate-600 leading-tight">Atascados +3d</p>
+                </div>
+                <div className="rounded-md bg-white/80 border border-blue-100 px-1 py-1">
+                  <p className="text-sm font-bold text-blue-800 leading-tight">{pcpSnapshot.handoffs.length}</p>
+                  <p className="text-[9px] text-slate-600 leading-tight">Handoff TEJ→TINT</p>
+                </div>
+                <div className="rounded-md bg-white/80 border border-emerald-100 px-1 py-1">
+                  <p className="text-sm font-bold text-emerald-800 leading-tight">{pcpSnapshot.finalizadosCount}</p>
+                  <p className="text-[9px] text-slate-600 leading-tight">Finalizados</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[10px]">
+                <div className="rounded border border-amber-200/80 bg-amber-50/50 p-1.5 min-h-[52px] max-h-20 overflow-y-auto">
+                  <div className="flex items-center gap-0.5 font-semibold text-amber-900 mb-0.5">
+                    <AlertTriangle size={10} /> Atascados (&gt;3 días sin mov.)
+                  </div>
+                  {pcpSnapshot.atascados.length === 0 ? (
+                    <p className="text-slate-500">—</p>
+                  ) : (
+                    <ul className="space-y-0.5">
+                      {pcpSnapshot.atascados.slice(0, 8).map((p) => (
+                        <li key={cod(p)} className="flex justify-between gap-1">
+                          <button
+                            type="button"
+                            className="text-left truncate text-indigo-700 font-medium hover:underline"
+                            onClick={() => setSelectedPedido(p)}
+                          >
+                            {cod(p)}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {pcpSnapshot.atascados.length > 8 && (
+                    <p className="text-slate-400 mt-0.5">+{pcpSnapshot.atascados.length - 8} más</p>
+                  )}
+                </div>
+                <div className="rounded border border-blue-200/80 bg-blue-50/50 p-1.5 min-h-[52px] max-h-20 overflow-y-auto">
+                  <div className="flex items-center gap-0.5 font-semibold text-blue-900 mb-0.5">
+                    <ArrowRightLeft size={10} /> Pendiente TINT
+                  </div>
+                  {pcpSnapshot.handoffs.length === 0 ? (
+                    <p className="text-slate-500">—</p>
+                  ) : (
+                    <ul className="space-y-0.5">
+                      {pcpSnapshot.handoffs.slice(0, 8).map((p) => (
+                        <li key={cod(p)}>
+                          <button
+                            type="button"
+                            className="text-left truncate text-indigo-700 font-medium hover:underline w-full"
+                            onClick={() => setSelectedPedido(p)}
+                          >
+                            {cod(p)}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {pcpSnapshot.handoffs.length > 8 && (
+                    <p className="text-slate-400 mt-0.5">+{pcpSnapshot.handoffs.length - 8} más</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
           <div className="p-2 bg-slate-50 border-b space-y-2">
             <div className="relative">
               <Search className="absolute left-2 top-1.5 text-slate-400" size={12} />

@@ -23,7 +23,8 @@ export function getNextStepAndLabel(p, area) {
   const idx = getCurrentIndex(p, area);
   const steps = area === 'TEJ' ? SUB_ESTADOS_TEJ : SUB_ESTADOS_TINT;
   const labels = area === 'TEJ' ? LABELS_TEJ : LABELS_TINT;
-  if (idx < 0 || idx >= steps.length - 1) return null;
+  if (idx >= steps.length - 1) return null;
+  if (idx < 0) return { step: steps[0], label: labels[0] };
   return { step: steps[idx + 1], label: labels[idx + 1] };
 }
 

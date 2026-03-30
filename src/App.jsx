@@ -1,7 +1,7 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import {
   LayoutDashboard, CheckSquare, Calendar, GitFork, MessageSquare, LogOut,
-  Database, RefreshCw, Loader2, Menu, X, Zap, BarChart3, Factory
+  Database, RefreshCw, Loader2, Menu, X, Zap, BarChart3, Factory, Shield
 } from 'lucide-react';
 
 import { Sidebar, SidebarBody } from './components/ui/Sidebar';
@@ -16,7 +16,8 @@ import {
   PlantaView,
   PlanView,
   CascadeView,
-  AgendaView
+  AgendaView,
+  AdminView
 } from './views';
 const ReporteSemanalView = lazy(() => import('./views/ReporteSemanalView').then((m) => ({ default: m.ReporteSemanalView })));
 
@@ -88,6 +89,20 @@ function App() {
   };
   // Backend puede enviar "Z000" o "PENDIENTE_Z000"; normalizar para comparaciones
   const esZ000 = (est) => { const s = String(est || '').trim().toUpperCase(); return s === 'PENDIENTE_Z000' || s === 'Z000'; };
+
+  /** App Script no filtra por rol; alineamos UX: PLANTA / TEJ / TINT / PCP / ADMIN pueden operar sub-estados. */
+  const canOperarSubEstadoPlanta = () => {
+    if (!user) return false;
+    const r = String(user.role ?? '').toUpperCase();
+    const lt = String(user.liberacionTipo ?? '').toUpperCase();
+    return (
+      r === 'PLANTA' ||
+      r === 'PCP' ||
+      r === 'ADMIN' ||
+      lt === 'TEJ' ||
+      lt === 'TINT'
+    );
+  };
 
   const canApprove = (pedido) => {
     if (!user) return false;
@@ -176,9 +191,32 @@ function App() {
       else if (nextStatus === ESTADOS.Z001) { nextStatus = ESTADOS.Z002; updates.Aprobador_Z001 = approverName; logText = 'Aprobado Textil (Z001)'; }
       else if (nextStatus === ESTADOS.Z002) { nextStatus = ESTADOS.Z003; updates.Aprobador_Z002 = approverName; logText = 'Aprobado Gerencia (Z002)'; }
       else if (nextStatus === ESTADOS.Z003) {
-        if (effectiveLiberacionTipo === 'TEJ') { nextStatus = ESTADOS.LIBERADO_TEJ; updates.Receptor_Z003_Tej = approverName; logText = 'Liberado Tejeduría (LIB TEJ)'; }
-        else if (effectiveLiberacionTipo === 'TINT') { nextStatus = ESTADOS.LIBERADO_TINT; updates.Receptor_Z003_Tint = approverName; logText = 'Liberado Tintorería (LIB TINT)'; }
-        else { nextStatus = ESTADOS.LIBERADO; updates.Receptor_Z003 = approverName; logText = 'Recepcionado Planta (Z003)'; }
+        const destZ003 = (selectedPedido?.DestinoArea || selectedPedido?.destinoArea || '').toUpperCase();
+        if (destZ003 === DESTINO_AREA.TEJ) {
+          nextStatus = ESTADOS.LIBERADO_TEJ;
+          updates.Receptor_Z003_Tej = approverName;
+          logText = 'Liberado Tejeduría (LIB TEJ)';
+        } else if (destZ003 === DESTINO_AREA.TINT) {
+          nextStatus = ESTADOS.LIBERADO_TINT;
+          updates.Receptor_Z003_Tint = approverName;
+          logText = 'Liberado Tintorería (LIB TINT)';
+        } else if (destZ003 === DESTINO_AREA.AMBOS) {
+          nextStatus = ESTADOS.Z003;
+          updates.Receptor_Z003_Tej = approverName;
+          logText = 'Z003 AMBOS — en planta (servidor: ghost TINT / handoff TEJ)';
+        } else if (effectiveLiberacionTipo === 'TEJ') {
+          nextStatus = ESTADOS.LIBERADO_TEJ;
+          updates.Receptor_Z003_Tej = approverName;
+          logText = 'Liberado Tejeduría (LIB TEJ)';
+        } else if (effectiveLiberacionTipo === 'TINT') {
+          nextStatus = ESTADOS.LIBERADO_TINT;
+          updates.Receptor_Z003_Tint = approverName;
+          logText = 'Liberado Tintorería (LIB TINT)';
+        } else {
+          nextStatus = ESTADOS.LIBERADO;
+          updates.Receptor_Z003 = approverName;
+          logText = 'Recepcionado Planta (Z003)';
+        }
       }
       else if ((nextStatus === ESTADOS.LIBERADO_TEJ || nextStatus === 'LISTO_PARA_TINTO') && effectiveLiberacionTipo === 'TINT') {
         nextStatus = ESTADOS.LIBERADO_TINT;
@@ -285,6 +323,9 @@ function App() {
   };
 
   const updateSubEstadoPlanta = async (id_unico, area, nuevoSubEstado, usuario) => {
+    if (!canOperarSubEstadoPlanta()) {
+      return { success: false, error: 'Sin permiso para avanzar sub-estado' };
+    }
     setLoading(true);
     try {
       const res = await api.updateSubEstado(id_unico, area, nuevoSubEstado, usuario);
@@ -300,6 +341,9 @@ function App() {
   };
 
   const rollbackSubEstadoPlanta = async (id_unico, area, motivo, usuario) => {
+    if (!canOperarSubEstadoPlanta()) {
+      return { success: false, error: 'Sin permiso para revertir sub-estado' };
+    }
     setLoading(true);
     try {
       const res = await api.rollbackSubEstado(id_unico, area, motivo, usuario);
@@ -538,7 +582,8 @@ function App() {
     libHoy: pedidos.filter(isLiberado).length
   };
 
-  const canSeePlanta = user && (user.role === 'PCP' || user.role === 'ADMIN' || (user.role === 'PLANTA' && (user.liberacionTipo === 'TEJ' || user.liberacionTipo === 'TINT')));
+  const canSeePlanta = user && (user.role === 'PCP' || user.role === 'ADMIN' || user.role === 'PLANTA');
+  const isAdminUser = user?.username === 'admin';
 
   const navItems = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -548,7 +593,8 @@ function App() {
   { id: 'reporteSemanal', label: 'Reporte semanal', icon: BarChart3 },
   { id: 'plan', label: 'Plan', icon: Calendar },
   { id: 'cascade', label: 'Cascada', icon: GitFork },
-  { id: 'agenda', label: 'Agenda', icon: MessageSquare }
+  { id: 'agenda', label: 'Agenda', icon: MessageSquare },
+  ...(isAdminUser ? [{ id: 'admin', label: 'Admin', icon: Shield }] : [])
 ];
 
   return (
@@ -701,6 +747,9 @@ function App() {
           {view === 'plan' && <PlanView planData={planData} />}
           {view === 'cascade' && <CascadeView buildTree={buildTree} />}
           {view === 'agenda' && <AgendaView />}
+          {view === 'admin' && isAdminUser && (
+            <AdminView pedidos={pedidos} loadPedidos={loadPedidos} />
+          )}
         </div>
 
         {/* Bottom nav móvil - acceso rápido a Bandeja para aprobar */}
