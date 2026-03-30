@@ -50,6 +50,18 @@ function App() {
     setRefreshing(false);
   };
 
+  /** Solo MaestroPedidos + GestionStatus — más rápido que loadData (no pide planificación) */
+  const loadPedidos = async () => {
+    setRefreshing(true);
+    try {
+      const resP = await api.getPedidosCompletos();
+      if (resP.success) setPedidos(groupByCodPedido(resP.pedidos || []));
+    } catch (e) {
+      console.error(e);
+    }
+    setRefreshing(false);
+  };
+
   useEffect(() => {
     if (user) loadData();
   }, [user]);
@@ -276,7 +288,7 @@ function App() {
     setLoading(true);
     try {
       const res = await api.updateSubEstado(id_unico, area, nuevoSubEstado, usuario);
-      if (res?.success) await loadData();
+      if (res?.success) await loadPedidos();
       return res;
     } catch (e) {
       console.error(e);
@@ -291,7 +303,7 @@ function App() {
     setLoading(true);
     try {
       const res = await api.rollbackSubEstado(id_unico, area, motivo, usuario);
-      if (res?.success) await loadData();
+      if (res?.success) await loadPedidos();
       return res;
     } catch (e) {
       console.error(e);
@@ -656,6 +668,7 @@ function App() {
               updateSubEstadoPlanta={updateSubEstadoPlanta}
               rollbackSubEstadoPlanta={rollbackSubEstadoPlanta}
               loadData={loadData}
+              loadPedidos={loadPedidos}
               updateComentariosPCP={updateComentariosPCP}
               updateEnlacesPCP={updateEnlacesPCP}
               updateDestinoArea={updateDestinoArea}

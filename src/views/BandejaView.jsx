@@ -710,7 +710,7 @@ export function BandejaView({
 
             <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-2 md:p-3 flex flex-col overscroll-contain" style={{ WebkitOverflowScrolling: 'touch' }}>
               {tabDetalle === 'posiciones' && (
-                <div className="bg-white rounded border border-slate-200 overflow-hidden shadow-sm flex-1 min-h-0 flex flex-col">
+                <div className="bg-white rounded border border-slate-200 overflow-hidden shadow-sm flex-1 min-h-[250px] shrink-0 flex flex-col">
                   {/* Vista móvil: cards en vez de tabla - scrollable */}
                   <div className="lg:hidden space-y-3 pb-4">
                     {(selectedPedido.items || []).map((item, idx) => (
