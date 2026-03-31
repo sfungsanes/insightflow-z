@@ -6,7 +6,9 @@
 
 $fechaInicio = "01/01/2026"
 $fechaFin = "28/02/2026"
-$url = "https://script.google.com/macros/s/AKfycbwb7YwIbRWcqMHyQql2G1Qhb8_FG2uyxzmbH7cJnPlcSXmDXTM-1dTR-ak02FADsfM6fw/exec"
+$SUPABASE_URL = "https://bsfyfdualztzcwowhnfu.supabase.co"
+$SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJzZnlmZHVhbHp0emN3b3dobmZ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ5MDI2NTYsImV4cCI6MjA5MDQ3ODY1Nn0.zgyr79k73G2CwQke1Ds1ZNDsrw336Mh489JL8GZPBYk"
+$ENDPOINT = "$SUPABASE_URL/rest/v1/maestro_pedidos"
 
 $serverIP = "10.9.1.250"
 $database = "TEXCORP"
@@ -127,27 +129,79 @@ foreach ($row in $table.Rows) {
     $art = $obj["CodArticulo"]
     $col = $obj["CodColorCorto"]
     $obj["id_unico"] = "$codPed-$item-$art-$col"
-    $pedidos += $obj
+    $pedidoSupabase = @{
+        id_unico = $obj["id_unico"]
+        cod_pedido = $obj["CodPedido"]
+        fecha = $obj["Fecha"]
+        hora = $obj["Hora"]
+        cod_cliente = ($obj["CodCliente"] -replace "^'", "")
+        nombre_cliente = $obj["NombreCliente"]
+        cod_vendedor = ($obj["CodVendedor"] -replace "^'", "")
+        nombre_vendedor = $obj["NombreVendedor"]
+        tipo_tela = $obj["TipoTela"]
+        tipo_mercado = $obj["TipoMercado"]
+        estado_pedido = ($obj["EstadoPedido"] -replace "^'", "")
+        observacion_pedido = $obj["ObservacionPedido"]
+        item = ($obj["Item"] -replace "^'", "")
+        numero_articulo = ($obj["NumeroArticulo"] -replace "^'", "")
+        cod_articulo = ($obj["CodArticulo"] -replace "^'", "")
+        des_articulo = $obj["DesArticulo"]
+        cod_color_largo = ($obj["CodColorLargo"] -replace "^'", "")
+        nombre_color = $obj["NombreColor"]
+        combinacion = ($obj["Combinacion"] -replace "^'", "")
+        cod_acabado = ($obj["CodAcabado"] -replace "^'", "")
+        cod_uso = ($obj["CodUso"] -replace "^'", "")
+        ancho = $obj["Ancho"]
+        metros = $obj["Metros"]
+        tipo_tenido = $obj["TipoTenido"]
+        fecha_solicitud = $obj["FechaSolicitud"]
+        fecha_programa = $obj["FechaPrograma"]
+        fecha_despacho = $obj["FechaDespacho"]
+        precio = $obj["Precio"]
+        valor = $obj["Valor"]
+        estado_item = ($obj["EstadoItem"] -replace "^'", "")
+        observacion_item = $obj["ObservacionItem"]
+        estado_erp = "ACTIVO"
+        fecha_ultimo_sync = (Get-Date -Format "dd/MM/yyyy HH:mm:ss")
+    }
+    $pedidos += $pedidoSupabase
 }
 
-# Enviar a App Script (upsertMaestro)
-Write-Host "📤 Enviando $($pedidos.Count) registros a InsightFlow..." -ForegroundColor Yellow
-try {
-    $body = @{ action = "upsertMaestro"; pedidos = $pedidos } | ConvertTo-Json -Depth 10 -Compress
-    $response = Invoke-RestMethod -Uri $url -Method POST -Body $body -ContentType "application/json; charset=utf-8" -TimeoutSec 180
+Write-Host "📤 Enviando $($pedidos.Count) registros a Supabase..." -ForegroundColor Yellow
 
-    Write-Host "`n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" -ForegroundColor Green
-    Write-Host "✅ SYNC COMPLETADO" -ForegroundColor White -BackgroundColor DarkGreen
-    Write-Host "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" -ForegroundColor Green
-    Write-Host "📥 Insertados   : $($response.insertados)" -ForegroundColor Cyan
-    Write-Host "🔄 Actualizados : $($response.actualizados)" -ForegroundColor Cyan
-    Write-Host "🗑️  Eliminados   : $($response.eliminados)" -ForegroundColor Cyan
-    Write-Host "⚠️  Reseteados Z000: $($response.resetsZ000)" -ForegroundColor Yellow
-    Write-Host "📊 Total        : $($response.total)" -ForegroundColor Cyan
-    Write-Host "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`n" -ForegroundColor Green
+$headers = @{
+    "apikey" = $SUPABASE_KEY
+    "Authorization" = "Bearer $SUPABASE_KEY"
+    "Content-Type" = "application/json; charset=utf-8"
+    "Prefer" = "resolution=merge-duplicates"
 }
-catch {
-    Write-Host "❌ ERROR: $($_.Exception.Message)" -ForegroundColor Red
+
+$tamLote = 50
+$total = $pedidos.Count
+$sincronizados = 0
+$errores = 0
+
+for ($i = 0; $i -lt $total; $i += $tamLote) {
+    $fin = [Math]::Min($i + $tamLote - 1, $total - 1)
+    $lote = $pedidos[$i..$fin]
+    $loteNum = [Math]::Floor($i / $tamLote) + 1
+    try {
+        $body = $lote | ConvertTo-Json -Depth 10 -Compress
+        Invoke-RestMethod -Uri $ENDPOINT -Method POST -Headers $headers -Body $body -TimeoutSec 60 | Out-Null
+        $sincronizados += $lote.Count
+        Write-Host "  ✅ Lote $loteNum`: $($lote.Count) registros ($sincronizados/$total)" -ForegroundColor DarkCyan
+    } catch {
+        $errores += $lote.Count
+        Write-Host "  ❌ Error lote $loteNum`: $_" -ForegroundColor Red
+    }
 }
+
+Write-Host "`n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" -ForegroundColor Green
+Write-Host "✅ SYNC COMPLETADO" -ForegroundColor White -BackgroundColor DarkGreen
+Write-Host "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" -ForegroundColor Green
+Write-Host "📊 Total ERP     : $total" -ForegroundColor Cyan
+Write-Host "✅ Sincronizados : $sincronizados" -ForegroundColor Green
+if ($errores -gt 0) { Write-Host "❌ Con errores   : $errores" -ForegroundColor Red }
+Write-Host "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`n" -ForegroundColor Green
 
 Read-Host "Presiona Enter para cerrar"
